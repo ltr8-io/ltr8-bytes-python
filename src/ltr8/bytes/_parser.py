@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any, final, get_args
 
 from ._codec import encode
-from ._errors import BytesEncoding, BytesError, Constraint
+from ._errors import BytesEncoding, BytesError, Constraint, Octets
 from ._forms import FORMS, Form
 from ._read import DEFAULT_MAX, UPPER_BOUND, Options, read
 
@@ -71,7 +71,7 @@ def is_valid_bytes(
     return try_parse_bytes(text, encoding, pos, endpos) is not None
 
 
-def bytes_text(octets: bytes | bytearray | memoryview, encoding: BytesEncoding, /) -> str:
+def bytes_text(octets: Octets, encoding: BytesEncoding, /) -> str:
     """
     The text of the octets in the encoding, always padded, base32 in upper case and base16 in lower
     case, which RFC 4648 section 8 writes in upper. Writing is not limited.
@@ -211,7 +211,7 @@ class BytesParser:
         """Whether ``parse`` reads the text, or the part of it, without a refusal."""
         return self.try_parse(text, pos, endpos) is not None
 
-    def violation(self, octets: bytes | bytearray | memoryview, /) -> Constraint | None:
+    def violation(self, octets: Octets, /) -> Constraint | None:
         """
         The option that this many octets break, the first of ``'MIN_LENGTH'``, ``'MAX_LENGTH'`` and
         ``'LENGTH'``, or None where they break none. It judges the number of octets and nothing

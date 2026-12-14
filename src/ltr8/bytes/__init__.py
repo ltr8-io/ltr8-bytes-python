@@ -12,7 +12,8 @@ an index, or a ``BytesConstraintError`` that names the option broken. Beside eac
 name begins ``try_``, which answers None in place of a refusal, and ``is_valid_bytes``.
 
 A text that holds more than 16 MiB of octets is refused, before it is read, unless a
-``BytesParser`` is made with a larger ``max_length``, to 128 MiB at most. Writing is not limited.
+``BytesParser`` is made with a larger ``max_length`` or an exact ``length``, to 128 MiB at most.
+Writing is not limited. Of the five forms of RFC 4648, base32hex, section 7, is not read.
 """
 
 from ._errors import (

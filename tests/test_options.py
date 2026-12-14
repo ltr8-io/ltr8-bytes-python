@@ -41,6 +41,9 @@ UPPER = 128 * MIB
         ({"min_length": 1, "max_length": 0}, "min_length is above max_length, set or by default"),
         # An exact number outside the two.
         ({"length": 1, "min_length": 2}, "length is below min_length"),
+        # Where the number that is above is 0 or the one that is below it is.
+        ({"length": 0, "min_length": 1}, "length is below min_length"),
+        ({"length": 1, "max_length": 0}, "length is above max_length"),
         ({"length": 2, "max_length": 1}, "length is above max_length"),
         ({"length": 16 * MIB + 1, "max_length": 16 * MIB}, "length is above max_length"),
     ],
@@ -273,3 +276,41 @@ def test_the_count_is_the_octets_of_utf8_less_the_padding() -> None:
     assert counted("A=======", "base32") == (8 - 6) * 5 // 8
     # Base16 has no padding, so ``=`` is a character.
     assert counted("AA=", "base16") == 3 * 4 // 8
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_a_maximum_of_0_is_shown_as_0_and_not_as_the_default(encoding: Any) -> None:
+    with pytest.raises(BytesConstraintError) as caught:
+        BytesParser(encoding, max_length=0).parse("TWFu" if encoding != "base16" else "4d")
+    assert caught.value.constraint == "MAX_LENGTH"
+    assert str(caught.value).endswith("more than max_length 0")
+    # Where no maximum is set the message shows the default, and where a length is set it does not
+    # speak of a maximum.
+    with pytest.raises(BytesConstraintError) as default:
+        parse_bytes("A" * (16 * MIB * 4 // 3 + 4), "base64")
+    assert str(default.value).endswith(f"more than max_length {16 * MIB}")
+    with pytest.raises(BytesConstraintError) as exact:
+        BytesParser(encoding, length=0).parse("TWFu" if encoding != "base16" else "4d")
+    assert exact.value.constraint == "LENGTH"
+    assert str(exact.value).endswith("and length is 0")
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_a_part_of_no_characters_is_a_text_that_is_valid_and_reads_to_no_octets(
+    encoding: Any,
+) -> None:
+    # The empty part is a text, and its octets, b"", are false: it is no refusal.
+    assert is_valid_bytes("TWFu", encoding, 4) is True
+    assert is_valid_bytes("TWFu", encoding, 0, 0) is True
+    assert is_valid_bytes("", encoding) is True
+    assert parse_bytes("TWFu", encoding, 4) == b""
+    parser = BytesParser(encoding)
+    assert parser.is_valid("TWFu", 4) is True
+    assert parser.try_parse("TWFu", 4) == b""
+    assert parser.try_parse("TWFu", 4) is not None
+    # And a parser that wants an octet refuses it, and says why.
+    wanting = BytesParser(encoding, min_length=1)
+    assert wanting.is_valid("TWFu", 4) is False
+    assert wanting.try_parse("TWFu", 4) is None
+    # A text that is no text is not valid, and a text of the other encoding is not.
+    assert is_valid_bytes("T$Fu", encoding) is False

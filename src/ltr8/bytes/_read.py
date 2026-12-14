@@ -42,7 +42,7 @@ def span(text: str, pos: int, endpos: int) -> tuple[int, int]:
     """
     if not isinstance(text, str):
         raise TypeError(f"the text must be a str, not {type(text).__name__}")
-    size = len(text)
+    size = str.__len__(text)
     start = min(max(index(pos), 0), size)
     return start, max(min(index(endpos), size), start)
 
@@ -52,11 +52,14 @@ def read(text: str, form: Form, options: Options, pos: int = 0, endpos: int = sy
     start, end = span(text, pos, endpos)
     # What the options judge is the size of the text, before any character of it is read.
     padding = trailing_run(text, start, end, form.max_padding)
-    count = count_octets(form, utf8_size(text, start, end), padding)
+    size = utf8_size(text, start, end)
+    count = count_octets(form, size, padding)
     broken = options.violation(count)
     if broken is not None:
         raise _constraint(broken, count, options)
-    octets = decode(text, start, end, form) if (end - start) % form.quantum == 0 else None
+    # A range is ASCII exactly where its size in UTF-8 is its length: no copy is made to ask.
+    whole = (end - start) % form.quantum == 0
+    octets = decode(text, start, end, form, size == end - start) if whole else None
     if octets is None:
         raise _syntax(text, start, end, form)
     return octets

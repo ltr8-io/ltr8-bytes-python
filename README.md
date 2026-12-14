@@ -1,9 +1,9 @@
 # ltr8-bytes
 
-`ltr8-bytes` reads and writes the base encodings of [RFC
+`ltr8-bytes` reads and writes four of the five base encodings of [RFC
 4648](https://www.rfc-editor.org/rfc/rfc4648): base64, base64url, base32 and base16. It reads a text
 strictly, says why and where it refuses one, and writes octets as text. Octets are carried as text
-where only text can go.
+where only text can go. Base32hex, section 7, is not read or written.
 
 The value is Python's own `bytes`, and the text a `str`. This library defines no type for either.
 The standard library's decoders read more than the RFC does, so they are no way to ask whether a
@@ -88,7 +88,7 @@ Everything is in `ltr8.bytes`. The value is `bytes`, and the text a `str`.
 | All four, in the order of the RFC                      | `BYTES_ENCODINGS`, a tuple                                    |
 | Read a text, and raise a refusal                       | `parse_bytes(text, encoding, /, pos=0, endpos=sys.maxsize)`   |
 | Read it, with `None` in place of a refusal             | `try_parse_bytes`                                             |
-| Whether a text is of the encoding                      | `is_valid_bytes`                                              |
+| Whether a text is of the encoding                      | `is_valid_bytes`, which reads the text and drops the octets   |
 | The text of octets, padded                             | `bytes_text(octets, encoding, /)`, of `bytes`, `bytearray` or `memoryview` |
 | Read under options                                     | `BytesParser(encoding, /, *, length=None, min_length=None, max_length=None)`; `parse`, `try_parse`, `is_valid` |
 | What it was made of                                    | `parser.encoding`, `parser.length`, `parser.min_length`, `parser.max_length` |
@@ -154,23 +154,32 @@ Measured by `scripts/measure.py`, in one run on one machine. No test of the libr
 
 | One read, 16 MiB of octets | base64 | base64url | base32 | base16 |
 | -------------------------- | -----: | --------: | -----: | -----: |
-| Python 3.11, time          | 33 ms  | 47 ms     | 66 ms  | 8 ms   |
-| Python 3.15, time          | 5 ms   | 16 ms     | 66 ms  | 17 ms  |
-| Memory beyond the text     | 1 x the octets | 2 x | 2 x to 3 x | 1 x |
+| Python 3.11, time          | 29 ms  | 42 ms     | 53 ms  | 8 ms   |
+| Python 3.15, time          | 5 ms   | 28 ms     | 60 ms  | 17 ms  |
+| Memory beyond the text     | 1.00 x the octets | 2.02 x | 2.08 x | 1.00 x |
 
-A read of 128 MiB takes eight times as long, and as much memory beyond its text. A write of 16 MiB
-takes 1 to 19 ms in every encoding but base32, which takes 0.7 s on 3.11 and 8 ms on 3.15.
+The memory is the peak of `tracemalloc` over a text of random octets. On Python 3.15 it counts up to
+3.14 times for base32 of zero octets, since it keeps 0.67 MiB for each block of digits that
+`int` has read, and let go. A read of a part of a text copies the part once, and nothing of what
+stands before or after it: base64 of 16 MiB read from a document holds 2.33 times the octets, which
+is the octets once and the part, 1.33 times, once. The memory of a read of 128 MiB is eight times
+that, and so is its time. A write of 16 MiB takes 1 to 19 ms in every encoding but base32, which
+takes 0.6 s on 3.11 and 8 ms on 3.15.
 
-A text that is refused costs no more than reading it would, and less where the size refuses it:
+A text that is refused costs about what reading it does, and at times more:
 
 - A text over the limit is refused after looking at the end of it, to find its padding, and nothing
   else. A text of 1 GiB is refused at once, with no memory.
 - A text beyond ASCII is counted a block of 65,536 characters at a time, so a text of any size holds
-  one block: 100 million characters take 90 ms and 0.2 MiB.
+  one block: 100 million characters take 90 ms and 0.2 MiB. A part that holds one character beyond
+  ASCII is refused at that, and is not copied to be asked.
 - A text that is refused for a character is first offered to the decoder, which holds the octets it
-  had made, and then scanned once for the reason, at about 10 ns a character without a copy: a text
-  of 16 MiB refused at its last character takes 0.2 to 0.3 s, and one refused in its middle 0.05 to
-  0.1 s.
+  had made, and then searched once for the character, at about 10 ns a character without a copy:
+  base64 of 16 MiB is read in 29 ms on 3.11 and 5 ms on 3.15, and is refused at its last quantum in
+  118 ms and 105 ms, and refused at its middle in 64 and 70 ms. The search is the most of that, and
+  the host decoder's own refusal is the rest.
+- The octets that a refused text of base64 and base16 holds are as many as the decoder had made, up
+  to the octets the text would have held: 1.0 times. Base64url holds 1.13 times, and base32 1.19.
 
 ## Rules a newcomer meets
 
@@ -220,16 +229,18 @@ A text that is refused costs no more than reading it would, and less where the s
 
 ## Why the standard library's answers differ
 
-This library reads by `binascii` for base64, base64url and base16, and by `int` for base32, and
-refuses by its own scan, so that it gives the suite's reason and index for every text. What the
+This library reads by `binascii` for base64, base64url and base16, and by `int` for base32. The
+host judges a text that is read: a text of base64 or base16 that is accepted is never scanned by
+this library, and the tests hold each host decoder to the standard on each Python
+(`tests/test_differential.py`). A text that is refused is searched for its reason and index, by
+this library's own scan, so that it gives the suite's answer for every text. What the
 standard library reads that RFC 4648 does not, and this library refuses:
 
 | Host                                   | Reads                                                          |
 | -------------------------------------- | -------------------------------------------------------------- |
-| `base64.b64decode(text)`               | a space, a line feed, `$` and any character it does not know, skipped; a `=` after a whole
-quantum |
+| `base64.b64decode(text)`               | a space, a line feed, `$` and any other ASCII character it does not know, skipped, and padding that follows a whole quantum, `TWFu====`; a character beyond ASCII is a `ValueError` and is not skipped |
 | `base64.urlsafe_b64decode(text)`       | `+` and `/`, which are base64's                                |
-| `binascii.a2b_base64(text)`            | a line feed anywhere, skipped; with `strict_mode=True` on 3.11, padding that follows a whole quantum, `TWFu====` |
+| `binascii.a2b_base64(text)`            | a line feed, a space, `$` and any other character it does not know, skipped; with `strict_mode=True` on 3.11, padding that follows a whole quantum, `TWFu====` |
 | `bytes.fromhex(text)`                  | a space between the pairs of digits                            |
 | `base64.b32decode(text, casefold=True)`| lower case                                                     |
 
@@ -249,7 +260,9 @@ python scripts/measure.py            # the figures of What a read costs
 ```
 
 The tests include the conformance suite, and fail where it is not fetched. They also run the
-examples of this page, and read and refuse texts of 16 MiB and of 128 MiB, and so need about 3 GB.
+examples of this page, and read and refuse texts of 16 MiB and of 128 MiB. No test alone needs more
+than 0.6 GB, measured, so about 1 GB is enough. A run of every test together peaked at 3.3 GB on
+macOS, whose allocator keeps freed blocks.
 
 ## Issues and contributions
 

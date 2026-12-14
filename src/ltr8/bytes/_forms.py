@@ -1,7 +1,8 @@
 """
-The four forms of RFC 4648, and the scan that says why a text is none of them. A character is
-judged by an ASCII range, never by ``str.isalnum`` or the like, which take the letters of every
-script.
+Four of the five forms of RFC 4648, and the scan that says why a text is none of them. Section 7's
+base32hex is not read. A character is judged by an ASCII range, never by ``str.isalnum`` or the
+like, which take the letters of every script. A ``str`` subclass is read by ``str``'s own methods,
+so that nothing it overrides is run or shown.
 """
 
 import re
@@ -36,13 +37,18 @@ _BASE32_PADDING = frozenset({0, 1, 3, 4, 6})
 _RUN_BLOCK = 4096
 
 
+def _char(text: str, index: int) -> str:
+    # Taken by ``str``'s own method: a subclass's ``__getitem__`` and ``__repr__`` are its own.
+    return str.__getitem__(text, index)
+
+
 def trailing_run(text: str, start: int, end: int, limit: int) -> int:
     """
     How many ``=`` end ``text[start:end]``, but no more than ``limit``. It looks at no more
     characters than that.
     """
     run = 0
-    while run < limit and end - run > start and text[end - run - 1] == "=":
+    while run < limit and end - run > start and _char(text, end - run - 1) == "=":
         run += 1
     return run
 
@@ -51,7 +57,7 @@ def whole_trailing_run(text: str, start: int, end: int) -> int:
     """How many ``=`` end ``text[start:end]``, of any number, in blocks and copying none of it."""
     run = 0
     while end - run > start:
-        block = text[max(start, end - run - _RUN_BLOCK) : end - run]
+        block = str.__getitem__(text, slice(max(start, end - run - _RUN_BLOCK), end - run))
         stripped = len(block) - len(block.rstrip("="))
         run += stripped
         if stripped < len(block):
@@ -67,7 +73,9 @@ def count_octets(form: Form, size: int, padding: int) -> int:
 def refusal(text: str, start: int, end: int, form: Form) -> BytesSyntaxError | None:
     """
     Why ``text[start:end]`` is no text of the form, or None where it is one. The options are not
-    judged here. It looks at each character once, at C speed, and copies none of the text.
+    judged here. It searches for the first character outside the alphabet, at C speed, and copies
+    none of the text. The error is built from the index that search found, and the text is not
+    searched again.
     """
     size = end - start
     if size % form.quantum:
@@ -86,11 +94,13 @@ def refusal(text: str, start: int, end: int, form: Form) -> BytesSyntaxError | N
 
 def _character(text: str, start: int, end: int, form: Form) -> BytesSyntaxError | None:
     found = form.outside.search(text, start, end)
-    if found is None:
-        return None
-    index = found.start()
+    return None if found is None else _not_of_alphabet(text, found.start(), form)
+
+
+def _not_of_alphabet(text: str, index: int, form: Form) -> BytesSyntaxError:
     return BytesSyntaxError(
-        f"the character at index {index}, {text[index]!a}, is not of the {form.name} alphabet",
+        f"the character at index {index}, {_char(text, index)!a}, is not of the {form.name} "
+        "alphabet",
         "CHARACTER",
         index,
     )
@@ -112,12 +122,12 @@ def _base64(text: str, start: int, end: int, form: Form) -> BytesSyntaxError | N
     if found is None:
         return None
     index = found.start()
-    if text[index] != "=":
-        return _character(text, start, end, form)
+    if _char(text, index) != "=":
+        return _not_of_alphabet(text, index, form)
     place = (index - start) % 4
     # A ``=`` is padding in the third or the fourth place of the last quantum alone: in the third
     # with another ``=`` after it, and in the fourth.
-    if place < 2 or (place == 2 and text[index + 1] != "="):
+    if place < 2 or (place == 2 and _char(text, index + 1) != "="):
         return BytesSyntaxError(
             f"the = at index {index} cannot end the text where it stands", "PADDING", index
         )

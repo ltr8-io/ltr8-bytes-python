@@ -57,22 +57,24 @@ FAMILIES = {
     "host-decoders.json": 149,
     "lengths.json": 70,
     "module-tables.json": 48,
+    "no-utf8.json": 549,
     "octets.json": 724,
-    "options.json": 222,
-    "padding.json": 141,
+    "options.json": 226,
+    "padding.json": 145,
     "rfc-vectors.json": 28,
     "sampled.json": 600,
 }
-TOTAL = 3_256
+TOTAL = 3_813
+SKIPPED = 549
 # What the hub's README lists under The capabilities, by the number of cases that mark each.
-CAPABILITIES = {"lone_surrogates": 64}
-# A ``str`` holds a lone surrogate, and the port reads a ``str`` alone, but for a ``bytes`` that is
-# a ``TypeError``, which no case asks: the port lacks no capability, and skips no case.
-DECLARED: frozenset[str] = frozenset()
+CAPABILITIES = {"lone_surrogates": 64, "octets": 549}
+# The port reads a ``str`` alone, and a ``bytes`` text is a ``TypeError``: it lacks ``octets``, and
+# skips the cases of octets that are no UTF-8. A ``str`` holds a lone surrogate, so it has that.
+DECLARED: frozenset[str] = frozenset({"octets"})
 # The cases that state an option below 0, which an unsigned type could not hold. This port holds
 # them, and refuses each.
 BELOW_ZERO = 12
-OPTIONS_REFUSED = 60
+OPTIONS_REFUSED = 64
 
 # What the hub's README says of the formats.
 
@@ -287,9 +289,12 @@ def test_asks_every_case_there_is() -> None:
     marked = Counter(mark for case in cases for mark in case.capabilities)
     assert marked == CAPABILITIES
     assert marked.keys() >= DECLARED
-    # No case is skipped: the port declares no capability.
-    assert frozenset() == DECLARED
-    assert all(_is_run(case) for case in cases)
+    # The cases that mark a capability the port lacks are skipped, and no others.
+    assert frozenset({"octets"}) == DECLARED
+    skipped = [case for case in cases if not _is_run(case)]
+    assert len(skipped) == SKIPPED
+    assert all("octets" in case.capabilities for case in skipped)
+    assert len(cases) - len(skipped) == 3_264
     # The cases of an option below 0 are run, and each is refused.
     below = [
         case
@@ -305,7 +310,7 @@ def test_asks_every_case_there_is() -> None:
 
 def test_asks_the_judgement_of_a_value_where_there_is_one() -> None:
     suite = _suite()
-    cases = [case for family in suite.values() for case in family.cases]
+    cases = [case for family in suite.values() for case in family.cases if _is_run(case)]
     JUDGED.clear()
     for case in cases:
         if not isinstance(case.outcome, NoParser):
@@ -347,6 +352,8 @@ def test_finds_a_wrong_answer() -> None:
     asked = set()
     for family in _suite().values():
         for case in family.cases:
+            if not _is_run(case):
+                continue
             kind = (
                 type(case.outcome),
                 getattr(case.outcome, "reason", None),

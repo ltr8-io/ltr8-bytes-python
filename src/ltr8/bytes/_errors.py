@@ -1,10 +1,17 @@
 """The refusals of a text, and the types of what they carry."""
 
-from typing import Literal, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
 BytesEncoding: TypeAlias = Literal["base64", "base64url", "base32", "base16"]
 Reason: TypeAlias = Literal["LENGTH", "CHARACTER", "PADDING", "TRAILING"]
 Constraint: TypeAlias = Literal["MIN_LENGTH", "MAX_LENGTH", "LENGTH"]
+# A memoryview of any item type is taken, as the bytes it holds: ``memoryview(b"a").cast("c")`` is
+# a ``memoryview[bytes]``, which a type checker takes to be another type than ``memoryview[int]``.
+# At run time ``memoryview`` is no generic before Python 3.14, so it stands bare there.
+if TYPE_CHECKING:
+    Octets: TypeAlias = "bytes | bytearray | memoryview[Any]"
+else:
+    Octets = bytes | bytearray | memoryview
 
 
 class BytesError(ValueError):

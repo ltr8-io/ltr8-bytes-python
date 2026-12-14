@@ -1,7 +1,10 @@
 """
 The octets of a text that is of the form, and the text of octets. The standard library's decoders
-do the arithmetic, and none of them judges a text alone: where one refuses, or a guard here does,
-``_forms.refusal`` says why.
+judge an accepted text: ``binascii.a2b_base64(strict_mode=True)`` that of base64, with a guard
+here for what Python 3.11 reads, and ``binascii.unhexlify`` that of base16. Base64url and base32
+are checked here, and the decoders do the arithmetic. Where a decoder refuses, or a guard does,
+``_forms.refusal`` says why, and it is the only judge of the reason and the index. The
+differential tests hold the decoders to the standard on each Python.
 """
 
 import base64
@@ -9,6 +12,7 @@ import binascii
 from collections.abc import Callable
 from typing import Final
 
+from ._errors import Octets
 from ._forms import Form, trailing_run
 
 _ALPHABET_32: Final = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -22,14 +26,15 @@ _BLOCK: Final = 1 << 20
 _WRITE_QUANTA: Final = 1 << 16
 
 
-def decode(text: str, start: int, end: int, form: Form) -> bytes | None:
+def decode(text: str, start: int, end: int, form: Form, ascii_only: bool) -> bytes | None:
     """
     The octets of ``text[start:end]``, whose length is a whole number of quanta, or None where it
-    is no text of the form. Only an ASCII text is read, and the decoder is not trusted with more
-    than the arithmetic.
+    is no text of the form. ``ascii_only`` says that the range is ASCII, which the caller knows from
+    its size in UTF-8; a range that is not is no text of the form, and is not copied.
     """
-    part = text[start:end]
-    return _DECODERS[form.name](part) if part.isascii() else None
+    if not ascii_only:
+        return None
+    return _DECODERS[form.name](str.__getitem__(text, slice(start, end)))
 
 
 def _base16(part: str) -> bytes | None:
@@ -104,7 +109,7 @@ _DECODERS: Final[dict[str, Callable[[str], bytes | None]]] = {
 }
 
 
-def encode(octets: bytes | bytearray | memoryview, form: Form) -> str:
+def encode(octets: Octets, form: Form) -> str:
     """The text of the octets, padded: base32 in upper case and base16 in lower."""
     if form.name == "base16":
         return octets.hex()

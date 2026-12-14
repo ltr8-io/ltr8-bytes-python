@@ -5,19 +5,21 @@ A Python library, `ltr8.bytes`. It depends on nothing. Every module but `__init_
 | File | What it holds |
 |---|---|
 | `_read.py` | The read: the range that `pos` and `endpos` give, the options and their judgement of the size, the order of what is judged, and the refusal of a text |
-| `_forms.py` | The four forms, each with its quantum, its bits and its padding, and the scan that says why a text is none of them |
-| `_codec.py` | The octets of a text that is of the form, by the standard library's decoders, and the text of octets |
+| `_forms.py` | Four of the five forms of RFC 4648 (section 7, base32hex, is not read), each with its quantum, its bits and its padding, and the scan that says why a text is none of them |
+| `_codec.py` | The octets of a text, by the standard library's decoders, which judge a text that is read, and the text of octets |
 | `_utf8_length.py` | The size of a range of a text in UTF-8, in blocks |
 | `_parser.py` | `parse_bytes`, `try_parse_bytes`, `is_valid_bytes`, `bytes_text`, and `BytesParser` |
 | `_errors.py` | The refusals and the types of their values |
 
 **The value is the standard library's `bytes`, and the text a `str`; the port defines no type for
 either.** It reads the text itself, strictly, since the host's decoders read more than RFC 4648
-does (`tests/test_host.py` runs each). It judges a text by its own scan: the standard library's
-`binascii.a2b_base64` and `binascii.unhexlify` do the arithmetic of base64 and base16 and are
-trusted with nothing else, and base32 is read by `int(digits, 32)` after the digits are checked.
-`re` is the engine of the scan, with every character written as an ASCII range: no `str.isalnum`,
-`\w` or `int(text, 16)` judges a text.
+does (`tests/test_host.py` runs each). The host judges a text that is
+accepted: `binascii.a2b_base64(strict_mode=True)` for base64, with a guard for what 3.11 reads, and
+`binascii.unhexlify` for base16, and no scan of this library sees such a text. Base64url and base32
+are checked by this library first, and the decoders do the arithmetic. The differential tests hold
+each decoder to the standard, on each Python (`tests/test_differential.py`). A text that is refused
+is searched by this library's own scan for its reason and index, and `re` is its engine, with every
+character written as an ASCII range: no `str.isalnum`, `\w` or `int(text, 16)` judges a text.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this
 repository keeps no list of its own.
@@ -68,7 +70,9 @@ scripts/smoke.sh                     # installs the wheel into a fresh environme
 ```
 
 CI runs the job on Python 3.11, the oldest `pyproject.toml` admits, and on the newest released line,
-3.15. The tests make texts of 16 MiB and of 128 MiB and one octet more, and need about 3 GB.
+3.15. The tests make texts of 16 MiB and of 128 MiB and one octet more. No test alone needs more
+than 0.6 GB, measured, so about 1 GB is enough. A run of every test together peaked at 3.3 GB on
+macOS, whose allocator keeps freed blocks.
 
 - The tests run against `src/`, with nothing installed. `scripts/smoke.sh` takes the one wheel in
   `dist/`, so `dist/` holds only what the build just left there.
@@ -143,8 +147,9 @@ classifier `Private :: Do Not Upload` has PyPI refuse the package. `pyproject.to
 Each is easy to break silently; the test that holds it is named, and was seen to fail with the rule
 broken.
 
-- **Every case of the suite is asked, and passes**: 3,256 at the pin, none skipped, with the count
-  of each file asserted (`test_conformance_suite.py::test_answers_every_case` and
+- **Every case of the suite is asked, and passes**: 3,813 at the pin, of which 3,264 are run and
+  549, the cases of `octets`, are skipped (the port lacks that capability), with the count of each
+  file asserted (`test_conformance_suite.py::test_answers_every_case` and
   `::test_asks_every_case_there_is`). Each is asked of the plain read, of a parser made with its
   options or with none, of the read that answers None, of the one that answers whether, of a range
   of a larger text, of the writer, and of the judgement of the octets by the options
@@ -176,7 +181,7 @@ broken.
   `::test_a_minimum_beyond_the_default_with_a_maximum_of_as_much`). Options that admit nothing make
   no parser, each rule broken once, with its message
   (`test_options.py::test_options_that_admit_nothing_make_no_parser`).
-- **A refused text costs no more than its size says, and a text of any size costs a block.** A text
+- **A refused text costs about what reading it does, and a text of any size costs a block.** A text
   over the limit is looked at in its last six characters alone
   (`test_limits.py::test_an_ascii_text_over_the_limit_is_refused_after_looking_at_its_end_alone`,
   `::test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan`), a text beyond ASCII
@@ -184,9 +189,20 @@ broken.
   (`::test_a_text_beyond_ascii_is_counted_in_blocks_and_none_of_it_is_encoded_at_once`,
   `::test_a_huge_text_beyond_ascii_costs_a_block_of_memory_and_no_more`), and a text refused for a
   character holds at most the octets it would have held
-  (`::test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_would_have_held`).
-- **A read holds the octets once, or twice for base64url and base32, and never the text again**
-  (`test_limits.py::test_the_memory_of_a_read_is_the_octets_once_or_twice_and_not_the_text`).
+  (`::test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_would_have_held`),
+  and is searched once for the character
+  (`::test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it`). A part with a
+  character beyond ASCII is not copied to be asked whether it is ASCII
+  (`::test_a_part_beyond_ascii_that_is_refused_is_not_copied_to_be_asked_if_it_is_ascii`).
+- **A read holds a small multiple of its octets, measured, and never a copy of the text**: at
+  16 MiB of octets, by `tracemalloc`, base64 and base16 hold 1.00 times the octets, base64url 2.02,
+  and base32 2.08, or 3.14 on 3.15 for zero octets, which that version's `int` makes it count. A
+  part of a larger text is copied once and what stands around it not at all, which adds the text to
+  the figures: 2.33, 3.35, 3.68 and 3.00 times
+  (`test_limits.py::test_a_read_holds_a_small_multiple_of_its_octets_and_no_copy_of_the_text`,
+  `::test_a_part_of_a_document_is_copied_once_and_what_stands_around_it_not_at_all`). The bounds are
+  these figures and a little over, so that a copy of the text, which is 1.33 times the octets or
+  more, is seen.
 - **A character is one of ASCII's, in every place of every code point there is**
   (`test_reads.py::test_a_character_of_the_alphabet_is_one_of_ascii_in_every_script`). `\w`,
   `str.isalnum` and `int(c, 16)` take the letters and digits of every script, and the suite would
@@ -194,7 +210,8 @@ broken.
 - **The reasons and indexes are the contract's**, an index in code points, with a character beyond
   U+FFFF before it (`test_reads.py::test_refuses_for_the_reason_and_the_index_the_contract_gives`).
   A refusal for `LENGTH` has no index.
-- **The host's decoders are trusted with arithmetic alone.** Python 3.11's strict base64 reads
+- **The host judges an accepted text of base64 and base16, and is trusted with arithmetic in
+  base64url and base32.** Python 3.11's strict base64 reads
   `TWFu====`, which a guard refuses
   (`test_host.py::test_padding_past_a_whole_quantum_is_refused_where_3_11_reads_it`).
   `int` reads a sign, a space and an underscore in what is base32's digits, and the digits are
@@ -210,7 +227,16 @@ broken.
   type is a `TypeError` (`test_reads.py::test_octets_are_not_a_str_or_anything_else`).
 - **`pos` and `endpos` are held to the text as `re` holds them**, but that an index too large to
   hold is held too, where `re` raises. An index counts from the start of the text, what stands
-  around a part changes no answer, and the rest of a text is not copied (`test_ranges.py`).
+  around a part changes no answer, and the rest of a text is not copied, whether the part stands at
+  the start of the document, in its middle or at its end
+  (`test_ranges.py::test_copies_nothing_of_the_rest`).
+- **The blocks of a read are no edge of an answer.** A `=` at and about the edge of a block, in
+  base64url and base32, and a run of `=` longer than one block that the scan for its start looks
+  through, are refused where they stand, and a run is held to the start of the part
+  (`test_blocks.py`).
+- **A `str` subclass is read as the `str` it is.** Its `__getitem__`, `__len__`, `isascii` and
+  `__repr__` are not run, and a message shows the character of the text
+  (`test_blocks.py::test_a_str_subclass_is_read_as_the_str_it_is_and_shows_nothing_of_its_own`).
 - **A text is a `str`**, and bytes are a `TypeError` that says so, also from a read whose name
   begins `try_` (`test_reads.py::test_a_text_is_a_str`). An encoding that is none of the four is a
   `ValueError` that does not quote it, and one that is no `str` a `TypeError`

@@ -206,6 +206,8 @@ def test_bytes_text_takes_the_three_kinds_of_octets() -> None:
         # A view that is not bytes in a row is read as the bytes it holds.
         assert bytes_text(memoryview(octets)[::2], encoding) == bytes_text(octets[::2], encoding)
         assert bytes_text(memoryview(octets).cast("B", (16, 16)), encoding) == expected
+        # Of any item type, a type checker's ``memoryview[bytes]`` included.
+        assert bytes_text(memoryview(b"a").cast("c"), encoding) == bytes_text(b"a", encoding)
         assert bytes_text(memoryview(b"\x01\x00\x00\x00\x02\x00\x00\x00").cast("I"), encoding) == (
             bytes_text(b"\x01\x00\x00\x00\x02\x00\x00\x00", encoding)
         )

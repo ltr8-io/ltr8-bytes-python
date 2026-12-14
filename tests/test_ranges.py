@@ -162,7 +162,10 @@ def test_copies_nothing_of_the_rest() -> None:
     tracemalloc.start()
     try:
         tracemalloc.reset_peak()
-        for place in range(1, 17 * 200, 17):
+        # At the start of the document, in its middle and at its end: a read that sliced what stands
+        # before the part, or after it, would copy the document in two of the three.
+        for unit in [*range(200), *range(50_000, 50_200), *range(99_800, 100_000)]:
+            place = 1 + 17 * unit
             assert parse_bytes(document, "base64", place, place + 16) == b"Man" * 4
             assert try_parse_bytes(document, "base64", place, place + 15) is None
             assert parser.try_parse(document, place, place + 17) is None

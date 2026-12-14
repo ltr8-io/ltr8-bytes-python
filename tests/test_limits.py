@@ -22,6 +22,7 @@ from ltr8.bytes import (
     parse_bytes,
     try_parse_bytes,
 )
+from ltr8.bytes._forms import FORMS
 
 MIB = 1024 * 1024
 # The characters of a text beyond ASCII that are counted at once, as the README says.
@@ -119,78 +120,148 @@ def test_a_minimum_beyond_the_default_with_a_maximum_of_as_much(encoding: Any) -
     assert caught.value.constraint == "MIN_LENGTH"
 
 
-# What a read holds beyond the text it is given, in the octets it makes: base64 and base16 hand the
-# decoder the text and hold the octets alone, and the others read in blocks and join them.
-# What a read that is refused after most of its octets were made holds, in the same unit.
-REFUSED = {"base64": 1.0, "base16": 1.0, "base64url": 1.2, "base32": 2.4}
+# What a read holds at its peak, in the octets it makes, measured on 3.11 and on 3.15 by
+# ``tracemalloc`` over texts of 16 MiB of octets (the README's table):
+#
+#   base64 and base16 hand the whole text to the decoder, and hold the octets once: 1.00.
+#   base64url reads blocks and joins them: 2.02.
+#   base32 does the same, and holds 2.08. ``tracemalloc`` on 3.15 counts 3.14 for a text of zeros:
+#   it keeps 0.67 MiB for each ``int`` of a block of zero digits that it has let go of.
+#
+# The bounds are those figures and a little over. A copy of the text would be 1.33 times the octets
+# for base64 and base64url, 1.6 for base32 and 2 for base16, and is more than the little.
 HELD = {"base64": 1.05, "base16": 1.05, "base64url": 2.1, "base32": 3.3}
+# What a read that is refused after most of its octets were made holds, in the same unit: 1.00,
+# 1.13, and 1.19 for base32, or 2.22 on 3.15 for zeros, by the same count.
+REFUSED = {"base64": 1.05, "base16": 1.05, "base64url": 1.2, "base32": 2.3}
+# The text of each encoding in octets: its characters for each octet.
+TEXT = {"base64": 4 / 3, "base64url": 4 / 3, "base32": 8 / 5, "base16": 2.0}
+
+
+def _peak(call: Callable[[], Any]) -> tuple[Any, int]:
+    tracemalloc.start()
+    try:
+        answer = call()
+        return answer, tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
-def test_the_memory_of_a_read_is_the_octets_once_or_twice_and_not_the_text(
+def test_a_read_holds_a_small_multiple_of_its_octets_and_no_copy_of_the_text(
     encoding: Any,
 ) -> None:
     count = 8 * MIB
     text = zeros_text(encoding, count)
     parse_bytes(text, encoding)
-    tracemalloc.start()
-    try:
-        octets = parse_bytes(text, encoding)
-        peak = tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
+    octets, peak = _peak(lambda: parse_bytes(text, encoding))
     assert _is_zeros(octets, count)
-    assert peak <= HELD[encoding] * count + MIB, (encoding, peak / count)
+    assert peak <= HELD[encoding] * count + MIB // 4, (encoding, peak / count)
     # A write holds the text, and the octets are the caller's.
-    tracemalloc.start()
-    try:
-        written = bytes_text(octets, encoding)
-        peak = tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
+    written, peak = _peak(lambda: bytes_text(octets, encoding))
     assert written == text
     assert peak <= 2.1 * len(text) + MIB, (encoding, peak / len(text))
 
 
-class Watched(str):
-    """A ``str`` that says what is asked of it: each method called, and each index looked at."""
-
-    __slots__ = ()
-    LOG: list[object] = []  # noqa: RUF012
-
-    def __getattribute__(self, name: str) -> Any:
-        Watched.LOG.append(name)
-        return super().__getattribute__(name)
-
-    def __getitem__(self, key: Any) -> Any:
-        Watched.LOG.append(("item", key))
-        return super().__getitem__(key)
-
-
-def _asked(read: Any, text: str) -> list[object]:
-    Watched.LOG.clear()
-    with contextlib.suppress(BytesError):
-        read(text)
-    return list(Watched.LOG)
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_a_part_of_a_document_is_copied_once_and_what_stands_around_it_not_at_all(
+    encoding: Any,
+) -> None:
+    count = 8 * MIB
+    text = zeros_text(encoding, count)
+    document = "[" * 3 * MIB + text + "]" * 3 * MIB
+    start = 3 * MIB
+    end = start + len(text)
+    parse_bytes(document, encoding, start, end)
+    octets, peak = _peak(lambda: parse_bytes(document, encoding, start, end))
+    assert _is_zeros(octets, count)
+    # The read of the whole text, and the part, copied once to be read. A copy of what stands
+    # before it, or after it, is 3 MiB at least more, and the whole document 6 MiB more.
+    assert peak <= (HELD[encoding] + TEXT[encoding]) * count + MIB // 4, (encoding, peak / count)
+    assert peak >= TEXT[encoding] * count, (encoding, peak / count)
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
-def test_an_ascii_text_over_the_limit_is_refused_after_looking_at_its_end_alone(
+def test_a_part_beyond_ascii_that_is_refused_is_not_copied_to_be_asked_if_it_is_ascii(
     encoding: Any,
 ) -> None:
-    text = Watched(zeros_text(encoding, DEFAULT + 1))
+    # A character beyond the BMP, in a text of 16 MiB of octets and a whole number of quanta: the
+    # decoder is not given it, and nothing of it is copied as a text of four bytes a character.
+    octets, _, quantum, _ = TAILS[encoding]
+    room = DEFAULT - 64
+    inner = zeros_text(encoding, room - room % octets)
+    inner = "\U0001f600" + inner[1:]
+    assert len(inner) % quantum == 0
+    # A part of a larger text, so that a copy of it is not the text itself.
+    text = "[" + inner + "]"
+    with pytest.raises(BytesSyntaxError) as caught:
+        parse_bytes(text, encoding, 1, len(text) - 1)
+    assert (caught.value.reason, caught.value.index) == ("CHARACTER", 1)
+    _, peak = _peak(lambda: _refusal(text, encoding, 1, len(text) - 1))
+    assert peak < MIB, (encoding, peak)
+
+
+def _refusal_by(parser: BytesParser, text: str) -> None:
+    with contextlib.suppress(BytesError):
+        parser.parse(text)
+
+
+def _refusal(text: str, encoding: Any, *part: int) -> None:
+    with contextlib.suppress(BytesError):
+        parse_bytes(text, encoding, *part)
+
+
+class Spy:
+    """A stand-in for the pattern of an alphabet, that says how often it was searched."""
+
+    def __init__(self, pattern: Any) -> None:
+        self.pattern = pattern
+        self.searches = 0
+
+    def search(self, *given: Any) -> Any:
+        self.searches += 1
+        return self.pattern.search(*given)
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it(
+    encoding: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = zeros_text(encoding, DEFAULT + 1)
+    # A character that is of no alphabet, beyond the limit: it is the size that is refused.
+    spy = Spy(FORMS[encoding].outside)
+    monkeypatch.setitem(FORMS, encoding, FORMS[encoding]._replace(outside=spy))  # type: ignore[arg-type]
     for read in (
         lambda text: parse_bytes(text, encoding),
         BytesParser(encoding).parse,
         BytesParser(encoding, min_length=DEFAULT + 2, max_length=DEFAULT + 2).try_parse,
     ):
-        asked = _asked(read, text)
-        # Whether it is ASCII, and the at most six characters at its end that a padding is.
-        assert asked.count("isascii") == 1
-        items = [entry for entry in asked if entry != "isascii"]
-        assert all(isinstance(entry, tuple) and entry[0] == "item" for entry in items), asked
-        assert all(type(entry[1]) is int for entry in items), asked  # type: ignore[index]
-        assert len(items) <= 7, asked
+        with contextlib.suppress(BytesError):
+            read(text)
+    assert spy.searches == 0
+    # The spy does see a scan: a text within the limit that has a character of no alphabet is given
+    # one.
+    quantum = TAILS[encoding][2]
+    small = zeros_text(encoding, 40)
+    with pytest.raises(BytesSyntaxError):
+        parse_bytes(small[:-quantum] + "$" * quantum, encoding)
+    assert spy.searches > 0
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+@pytest.mark.parametrize("fault", ["$", "="])
+def test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it(
+    encoding: Any, fault: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spy = Spy(FORMS[encoding].outside)
+    monkeypatch.setitem(FORMS, encoding, FORMS[encoding]._replace(outside=spy))  # type: ignore[arg-type]
+    quantum = TAILS[encoding][2]
+    text = zeros_text(encoding, 600)
+    # A character, or a ``=`` where none can be, a quantum from the end.
+    at = len(text) - 2 * quantum + 1
+    with pytest.raises(BytesSyntaxError):
+        parse_bytes(text[:at] + fault + text[at + 1 :], encoding)
+    assert spy.searches == 1
 
 
 def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() -> None:
@@ -224,20 +295,17 @@ def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() ->
 
 
 def test_a_text_beyond_ascii_is_counted_in_blocks_and_none_of_it_is_encoded_at_once() -> None:
-    size = 8 * _BLOCK + 17
-    text = Watched("\U000000e9" * size)
-    for read in (
-        lambda text: parse_bytes(text, "base16"),
-        BytesParser("base16", max_length=5).parse,
-    ):
-        asked = _asked(read, text)
-        slices = [entry[1] for entry in asked if isinstance(entry, tuple)]
-        assert all(isinstance(piece, slice) for piece in slices)
-        # Each piece of at most a block, one after another, and each character once.
-        lengths = [piece.stop - piece.start for piece in slices]
-        assert max(lengths) <= _BLOCK
-        assert sum(lengths) == size
-        assert [piece.start for piece in slices] == list(range(0, size, _BLOCK))
+    size = 16 * _BLOCK + 17
+    text = "\U000000e9" * size
+    parser = BytesParser("base16", max_length=5)
+    with pytest.raises(BytesConstraintError) as caught:
+        parser.parse(text)
+    # Two bytes a character, and a count that is the sum of the blocks.
+    assert caught.value.count == size
+    _, peak = _peak(lambda: _refusal_by(parser, text))
+    # A block of 65,536 characters is 128 KiB as a piece of the text and 128 KiB encoded. The text
+    # in one piece is 2 MiB and as much again encoded.
+    assert peak < 3 * _BLOCK * 2, peak
 
 
 def test_a_huge_text_beyond_ascii_costs_a_block_of_memory_and_no_more() -> None:
@@ -280,4 +348,4 @@ def test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_wou
     assert caught.value.index == len(text) - quantum
     # What a decoder holds before it refuses: the octets the text would have held at most, and a few
     # blocks of a million characters. A copy of the text would be more.
-    assert peak <= REFUSED[encoding] * DEFAULT + 2 * MIB, (encoding, peak / DEFAULT)
+    assert peak <= REFUSED[encoding] * DEFAULT + MIB // 4, (encoding, peak / DEFAULT)
