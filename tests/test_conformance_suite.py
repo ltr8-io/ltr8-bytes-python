@@ -50,24 +50,24 @@ ROOT = Path(__file__).resolve().parent.parent
 # moved pin shows what it brings.
 FAMILIES = {
     "alphabets.json": 554,
-    "beyond-ascii.json": 312,
-    "choice-length-limit.json": 311,
+    "beyond-ascii.json": 320,
+    "choice-length-limit.json": 411,
     "choice-trailing-bits.json": 62,
     "first-fault.json": 35,
     "host-decoders.json": 149,
     "lengths.json": 70,
     "module-tables.json": 48,
-    "no-utf8.json": 549,
+    "no-utf8.json": 555,
     "octets.json": 724,
     "options.json": 226,
     "padding.json": 145,
     "rfc-vectors.json": 28,
     "sampled.json": 600,
 }
-TOTAL = 3_813
-SKIPPED = 549
+TOTAL = 3_927
+SKIPPED = 555
 # What the hub's README lists under The capabilities, by the number of cases that mark each.
-CAPABILITIES = {"lone_surrogates": 64, "octets": 549}
+CAPABILITIES = {"lone_surrogates": 64, "octets": 555}
 # The port reads a ``str`` alone, and a ``bytes`` text is a ``TypeError``: it lacks ``octets``, and
 # skips the cases of octets that are no UTF-8. A ``str`` holds a lone surrogate, so it has that.
 DECLARED: frozenset[str] = frozenset({"octets"})
@@ -294,7 +294,7 @@ def test_asks_every_case_there_is() -> None:
     skipped = [case for case in cases if not _is_run(case)]
     assert len(skipped) == SKIPPED
     assert all("octets" in case.capabilities for case in skipped)
-    assert len(cases) - len(skipped) == 3_264
+    assert len(cases) - len(skipped) == 3_372
     # The cases of an option below 0 are run, and each is refused.
     below = [
         case
@@ -320,9 +320,9 @@ def test_asks_the_judgement_of_a_value_where_there_is_one() -> None:
     # Every accepted case is judged, and so is each case refused for an option whose text is of the
     # encoding.
     assert len(JUDGED) > accepted
-    assert accepted == 1_272
-    assert len(broken) == 284
-    assert len(JUDGED) - accepted == 125
+    assert accepted == 1_278
+    assert len(broken) == 354
+    assert len(JUDGED) - accepted == 155
 
 
 def test_the_pin_is_one_commit_and_the_suite_is_that_commit() -> None:

@@ -33,7 +33,7 @@ whose `CLAUDE.md` describes the flow across repositories. The hub holds what eve
   answers. The tests here read it at the hub commit `SUITE_PIN` names;
 - `docs/surface.md`, each public name in each language;
 - `docs/differences.md`, the differences between ports that are deliberate, and the capabilities a
-  port lacks. This port lacks `octets`, and 549 cases are skipped;
+  port lacks. This port lacks `octets`, and 555 cases are skipped;
 - `docs/releasing.md`, the rules every release keeps.
 
 Three of the project's rules bear on every change here:
@@ -147,8 +147,8 @@ classifier `Private :: Do Not Upload` has PyPI refuse the package. `pyproject.to
 Each is easy to break silently; the test that holds it is named, and was seen to fail with the rule
 broken.
 
-- **Every case of the suite is asked, and passes**: 3,813 at the pin, of which 3,264 are run and
-  549, the cases of `octets`, are skipped (the port lacks that capability), with the count of each
+- **Every case of the suite is asked, and passes**: 3,927 at the pin, of which 3,372 are run and
+  555, the cases of `octets`, are skipped (the port lacks that capability), with the count of each
   file asserted (`test_conformance_suite.py::test_answers_every_case` and
   `::test_asks_every_case_there_is`). Each is asked of the plain read, of a parser made with its
   options or with none, of the read that answers None, of the one that answers whether, of a range
@@ -205,6 +205,10 @@ broken.
   `::test_a_part_of_a_document_is_copied_once_and_what_stands_around_it_not_at_all`). The bounds are
   these figures and a little over, so that a copy of the text, which is 1.33 times the octets or
   more, is seen.
+  A read of zeros leaves nothing held by the integers that a program keeps: base32 puts a digit
+  before a block, so that the number is never small, and a Python that reuses freed small integers
+  keeps no block of memory for one
+  (`test_limits.py::test_reads_of_zeros_leave_no_memory_held_by_the_integers_a_program_keeps`).
 - **A character is one of ASCII's, in every place of every code point there is**
   (`test_reads.py::test_a_character_of_the_alphabet_is_one_of_ascii_in_every_script`). `\w`,
   `str.isalnum` and `int(c, 16)` take the letters and digits of every script, and the suite would
@@ -283,7 +287,7 @@ broken.
 These are this port's own choices, in Python's idiom.
 
 - The value is `bytes`, and the text a `str`. A `bytes` text is a `TypeError`, so the port reads no
-  octets: it lacks the capability `octets`, 549 cases are skipped, and the 64 of a lone surrogate
+  octets: it lacks the capability `octets`, 555 cases are skipped, and the 64 of a lone surrogate
   are run.
 - An index, `pos` and `endpos` count code points. The size of a text is the octets of its UTF-8:
   `text.isascii()` says that it is its length, and any other text is counted a block of 65,536

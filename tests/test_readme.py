@@ -66,9 +66,9 @@ def test_names_every_public_name() -> None:
 def test_states_the_limits_and_the_conformance_counts() -> None:
     assert "16 MiB (16,777,216)" in PROSE
     assert "128 MiB (134,217,728)" in PROSE
-    assert "3,813 cases of 14 files" in PROSE
+    assert "3,927 cases of 14 files" in PROSE
     assert "the 64 cases of a text that holds a lone surrogate" in PROSE
-    assert "runs 3,264 and skips 549" in PROSE
+    assert "runs 3,372 and skips 555" in PROSE
     # The figures are those the library holds.
     assert BytesParser("base64", max_length=134_217_728).max_length == 134_217_728
     assert "the text holds 16777218 octets, more than max_length 16777216" in PROSE

@@ -104,7 +104,7 @@ keep it, and share it between threads. Every option is passed by keyword.
 ## Conformance to RFC 4648
 
 The library passes every case of the project's conformance suite, kept at the hub, at the commit its
-file `SUITE_PIN` names: 3,813 cases of 14 files. It runs 3,264 and skips 549, the cases of `octets`,
+file `SUITE_PIN` names: 3,927 cases of 14 files. It runs 3,372 and skips 555, the cases of `octets`,
 a capability this port lacks, since it reads a `str` alone. It runs the 64 cases of a text that
 holds a lone surrogate, as a `str` can. Each case is asked of
 the plain reads, of a parser made with its options, of the read that answers `None`, of the one that
@@ -165,8 +165,8 @@ a document holds 2.33 times the octets, which is the octets once and the part, 1
 memory of a read of 128 MiB is eight times that, and so is its time. A write of 16 MiB takes 1 to 19
 ms in every encoding but base32, which takes 0.5 s on 3.11 and 8 ms on 3.15.
 
-A text that is refused costs up to some 20 times what reading it does, and less where its size
-refuses it:
+A text that is refused costs up to some 20 times what reading it does, and next to nothing where an
+ASCII text's size refuses it:
 
 - A text over the limit is refused after looking at the end of it, to find its padding, and nothing
   else. A text of 1 GiB is refused at once, with no memory.
