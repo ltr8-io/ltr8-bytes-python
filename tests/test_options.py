@@ -1,0 +1,224 @@
+"""The options of a parser: what makes none, what each judges, and what a parser holds."""
+
+import copy
+import enum
+import pickle
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any
+
+import pytest
+
+from ltr8.bytes import (
+    BYTES_ENCODINGS,
+    BytesConstraintError,
+    BytesParser,
+    is_valid_bytes,
+    parse_bytes,
+)
+
+MIB = 1024 * 1024
+UPPER = 128 * MIB
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"length": -1}, "length is below 0"),
+        ({"min_length": -1}, "min_length is below 0"),
+        ({"max_length": -1}, "max_length is below 0"),
+        ({"length": UPPER + 1}, f"length is above {UPPER}, the upper bound"),
+        ({"min_length": UPPER + 1}, f"min_length is above {UPPER}, the upper bound"),
+        ({"max_length": UPPER + 1}, f"max_length is above {UPPER}, the upper bound"),
+        ({"length": 10**30}, f"length is above {UPPER}, the upper bound"),
+        ({"max_length": 10**5000}, f"max_length is above {UPPER}, the upper bound"),
+        ({"min_length": -(10**5000)}, "min_length is below 0"),
+        # A minimum above the maximum, which is 16 MiB where nothing else sets it.
+        ({"min_length": 16 * MIB + 1}, "min_length is above max_length, set or by default"),
+        ({"min_length": 2, "max_length": 1}, "min_length is above max_length, set or by default"),
+        ({"min_length": 1, "max_length": 0}, "min_length is above max_length, set or by default"),
+        # An exact number outside the two.
+        ({"length": 1, "min_length": 2}, "length is below min_length"),
+        ({"length": 2, "max_length": 1}, "length is above max_length"),
+        ({"length": 16 * MIB + 1, "max_length": 16 * MIB}, "length is above max_length"),
+    ],
+)
+def test_options_that_admit_nothing_make_no_parser(
+    encoding: Any, options: dict[str, int], message: str
+) -> None:
+    with pytest.raises(ValueError, match="^" + message + "$") as caught:
+        BytesParser(encoding, **options)
+    assert str(caught.value) == message
+    assert type(caught.value) is ValueError
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"length": 0},
+        {"max_length": 0},
+        {"min_length": 0},
+        {"length": UPPER},
+        {"max_length": UPPER},
+        {"min_length": UPPER, "max_length": UPPER},
+        {"min_length": 16 * MIB},
+        {"length": 20 * MIB},
+        # A length needs no maximum beside it: it is a choice of one size.
+        {"length": 20 * MIB, "min_length": 20 * MIB},
+        {"length": 20 * MIB, "min_length": 1},
+        {"min_length": 20 * MIB, "max_length": 20 * MIB},
+        {"min_length": 1, "max_length": 1, "length": 1},
+        {"length": 16 * MIB, "max_length": 16 * MIB},
+    ],
+)
+def test_options_that_admit_something_make_a_parser(options: dict[str, int]) -> None:
+    for encoding in BYTES_ENCODINGS:
+        parser = BytesParser(encoding, **options)
+        assert (parser.length, parser.min_length, parser.max_length) == (
+            options.get("length"),
+            options.get("min_length"),
+            options.get("max_length"),
+        )
+        assert parser.encoding == encoding
+
+
+@pytest.mark.parametrize("wrong", [1.0, 3.5, "3", b"3", object(), [3], True, False, Decimal(3)])
+def test_an_option_that_is_no_whole_number_is_a_type_error(wrong: Any) -> None:
+    for name in ("length", "min_length", "max_length"):
+        with pytest.raises(TypeError) as caught:
+            BytesParser("base64", **{name: wrong})
+        assert str(caught.value) == f"{name} must be an int, not {type(wrong).__name__}"
+
+
+def test_an_option_of_none_is_an_option_that_is_not_set() -> None:
+    assert BytesParser("base64", length=None, min_length=None, max_length=None) == BytesParser(
+        "base64"
+    )
+    assert BytesParser("base64", max_length=0).parse("") == b""
+
+
+def test_a_float_and_a_fraction_are_no_options_though_they_equal_a_whole_number() -> None:
+    wrong: Any
+    for wrong in (2.0, Fraction(2, 1), Decimal(2)):
+        with pytest.raises(TypeError):
+            BytesParser("base16", length=wrong)
+
+
+class Number(enum.IntEnum):
+    TWO = 2
+
+
+def test_a_parser_holds_plain_ints_and_not_the_callers_objects() -> None:
+    parser = BytesParser("base16", length=Number.TWO, min_length=Number.TWO)
+    assert type(parser.length) is int
+    assert type(parser.min_length) is int
+    assert repr(parser) == "BytesParser('base16', length=2, min_length=2)"
+    assert pickle.loads(pickle.dumps(parser)) == parser
+    assert b"Number" not in pickle.dumps(parser)
+    assert parser == BytesParser("base16", length=2, min_length=2)
+
+
+def test_the_encoding_is_held_as_the_librarys_own_str() -> None:
+    class Name(str):
+        __slots__ = ()
+
+    parser = BytesParser(Name("base64"))  # type: ignore[arg-type]
+    held: Any = parser.encoding
+    assert type(held) is str
+    assert "Name" not in repr(parser)
+    assert parser == BytesParser("base64")
+
+
+def test_two_parsers_of_the_same_options_are_equal_hash_alike_and_copy_whole() -> None:
+    first = BytesParser("base32", min_length=1, max_length=9)
+    second = BytesParser("base32", max_length=9, min_length=1)
+    assert first == second
+    assert hash(first) == hash(second)
+    assert len({first, second}) == 1
+    for other in (
+        BytesParser("base16", min_length=1, max_length=9),
+        BytesParser("base32", min_length=1, max_length=8),
+        BytesParser("base32", min_length=2, max_length=9),
+        BytesParser("base32", min_length=1, max_length=9, length=5),
+        BytesParser("base32"),
+    ):
+        assert first != other
+    assert first != "base32"
+    assert first.__eq__(3) is NotImplemented
+    assert repr(first) == "BytesParser('base32', min_length=1, max_length=9)"
+    assert repr(BytesParser("base64url")) == "BytesParser('base64url')"
+    for clone in (copy.copy(first), copy.deepcopy(first), pickle.loads(pickle.dumps(first))):
+        assert clone == first
+
+
+def test_a_parser_is_immutable() -> None:
+    parser = BytesParser("base64")
+    for name in ("encoding", "length", "min_length", "max_length", "other"):
+        with pytest.raises(AttributeError):
+            setattr(parser, name, 1)
+    assert not hasattr(parser, "__dict__")
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_each_option_judges_the_octets_a_text_holds_and_names_the_first_it_breaks(
+    encoding: Any,
+) -> None:
+    text = {"base64": "TWFu", "base64url": "TWFu", "base32": "ORSXG5A=", "base16": "666f6f"}[
+        encoding
+    ]
+    held = 3 if encoding != "base32" else 4
+    options: Any
+    for options, constraint in (
+        ({"min_length": held + 1}, "MIN_LENGTH"),
+        ({"max_length": held - 1}, "MAX_LENGTH"),
+        ({"length": held + 1}, "LENGTH"),
+        ({"length": held - 1}, "LENGTH"),
+        # The first of the three, where more than one is broken.
+        ({"min_length": held + 1, "max_length": held + 1}, "MIN_LENGTH"),
+        ({"min_length": 0, "max_length": held - 1, "length": held - 1}, "MAX_LENGTH"),
+        ({"min_length": held + 1, "max_length": held + 1, "length": held + 1}, "MIN_LENGTH"),
+        ({"max_length": held + 1, "length": held + 1}, "LENGTH"),
+    ):
+        parser = BytesParser(encoding, **options)
+        assert parser.try_parse(text) is None
+        assert not parser.is_valid(text)
+        with pytest.raises(BytesConstraintError) as caught:
+            parser.parse(text)
+        assert (caught.value.constraint, caught.value.count) == (constraint, held)
+    for options in ({"length": held}, {"min_length": held}, {"max_length": held}, {}):
+        assert len(BytesParser(encoding, **options).parse(text)) == held
+
+
+def test_the_default_maximum_is_16_mib_unless_a_length_is_set() -> None:
+    # A text of 16 MiB and one octet more, as a size and not as a text: the parser of an exact
+    # number of that many octets admits them, the default does not (``test_limits.py`` reads them).
+    assert BytesParser("base64", length=16 * MIB + 1).length == 16 * MIB + 1
+    with pytest.raises(ValueError, match="above max_length"):
+        BytesParser("base64", min_length=16 * MIB + 1)
+    assert BytesParser("base64", min_length=16 * MIB).max_length is None
+
+
+def test_violation_judges_a_number_of_octets_and_names_nothing_of_their_content() -> None:
+    parser = BytesParser("base64", min_length=2, max_length=4)
+    assert parser.violation(b"") == "MIN_LENGTH"
+    assert parser.violation(b"a") == "MIN_LENGTH"
+    assert parser.violation(b"ab") is None
+    assert parser.violation(bytearray(b"abcd")) is None
+    assert parser.violation(memoryview(b"abcde")) == "MAX_LENGTH"
+    # A view of items of 4 octets is judged by its octets.
+    assert parser.violation(memoryview(b"abcdefgh").cast("I")) == "MAX_LENGTH"
+    assert BytesParser("base64", length=3).violation(b"abc") is None
+    assert BytesParser("base64", length=3).violation(b"ab") == "LENGTH"
+    assert BytesParser("base64").violation(b"x" * (16 * MIB)) is None
+    assert BytesParser("base64").violation(b"x" * (16 * MIB + 1)) == "MAX_LENGTH"
+    assert BytesParser("base64", length=20 * MIB).violation(b"") == "LENGTH"
+    for wrong in ("ab", None, 3, [1]):
+        with pytest.raises(TypeError, match="the octets must be bytes"):
+            parser.violation(wrong)  # type: ignore[arg-type]
+
+
+def test_the_default_parser_and_the_plain_reads_judge_alike() -> None:
+    assert parse_bytes("TWFu", "base64") == BytesParser("base64").parse("TWFu")
+    assert is_valid_bytes("TWFu", "base64") is BytesParser("base64").is_valid("TWFu")

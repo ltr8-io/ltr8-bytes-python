@@ -1,0 +1,114 @@
+"""
+The octets of a text that is of the form, and the text of octets. The standard library's decoders
+do the arithmetic, and none of them judges a text alone: where one refuses, or a guard here does,
+``_forms.refusal`` says why.
+"""
+
+import base64
+import binascii
+from collections.abc import Callable
+from typing import Final
+
+from ._forms import Form, trailing_run
+
+_ALPHABET_32: Final = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+# The alphabet of base32 as the digits of ``int(text, 32)``, which are 0-9 and a-v.
+_TO_DIGITS: Final = bytes.maketrans(_ALPHABET_32, b"0123456789abcdefghijklmnopqrstuv")
+_URL_TO_STANDARD: Final = bytes.maketrans(b"-_+/", b"+/!!")
+_STANDARD_TO_URL: Final = bytes.maketrans(b"+/", b"-_")
+# Characters of base32 read in one step: a multiple of 8, so that each step ends on a quantum.
+_BLOCK: Final = 1 << 20
+
+
+def decode(text: str, start: int, end: int, form: Form) -> bytes | None:
+    """
+    The octets of ``text[start:end]``, whose length is a whole number of quanta, or None where it
+    is no text of the form. Only an ASCII text is read, and the decoder is not trusted with more
+    than the arithmetic.
+    """
+    part = text[start:end]
+    return _DECODERS[form.name](part) if part.isascii() else None
+
+
+def _base16(part: str) -> bytes | None:
+    try:
+        return binascii.unhexlify(part)
+    except binascii.Error:
+        return None
+
+
+def _base64(part: str) -> bytes | None:
+    # Python 3.11 reads padding that follows a whole quantum, ``TWFu====``, which is no text.
+    if part.endswith("==="):
+        return None
+    try:
+        return binascii.a2b_base64(part, strict_mode=True)
+    except binascii.Error:
+        return None
+
+
+def _base64url(part: str) -> bytes | None:
+    # The padding is the run at the end and nothing else is ``=``: a block of its own that ended in
+    # padding would otherwise be read, and the text go on.
+    padding = trailing_run(part, 0, len(part), 3)
+    if padding > 2 or part.count("=") != padding:
+        return None
+    blocks = []
+    for block in range(0, len(part), _BLOCK):
+        # ``+`` and ``/`` are no characters of base64url: they become one that no decoder reads.
+        data = part[block : block + _BLOCK].encode("ascii").translate(_URL_TO_STANDARD)
+        try:
+            blocks.append(binascii.a2b_base64(data, strict_mode=True))
+        except binascii.Error:
+            return None
+    return b"".join(blocks)
+
+
+def _base32(part: str) -> bytes | None:
+    padding = trailing_run(part, 0, len(part), 7)
+    if padding not in (0, 1, 3, 4, 6):
+        return None
+    body = len(part) - padding
+    whole = body - body % 8
+    blocks = []
+    for block in range(0, body, _BLOCK):
+        data = part[block : min(block + _BLOCK, body)].encode("ascii")
+        # ``int`` reads signs, spaces and underscores, so nothing but the alphabet is let through,
+        # and a ``=`` before the run at the end is none of it.
+        if data.translate(None, _ALPHABET_32):
+            return None
+        digits = data.translate(_TO_DIGITS)
+        if block + _BLOCK <= whole:
+            blocks.append(int(digits, 32).to_bytes(len(digits) * 5 // 8, "big"))
+            continue
+        # The last block: its whole quanta, and the characters of the quantum that padding ends.
+        full = len(digits) - len(digits) % 8
+        if full:
+            blocks.append(int(digits[:full], 32).to_bytes(full * 5 // 8, "big"))
+        tail = digits[full:]
+        if tail:
+            bits = len(tail) * 5
+            octets = bits // 8
+            # The bits of the last character beyond the last octet are dropped, whatever they are.
+            blocks.append((int(tail, 32) >> (bits - octets * 8)).to_bytes(octets, "big"))
+    return b"".join(blocks)
+
+
+_DECODERS: Final[dict[str, Callable[[str], bytes | None]]] = {
+    "base64": _base64,
+    "base64url": _base64url,
+    "base32": _base32,
+    "base16": _base16,
+}
+
+
+def encode(octets: bytes | bytearray | memoryview, form: Form) -> str:
+    """The text of the octets, padded: base32 in upper case and base16 in lower."""
+    if form.name == "base16":
+        return octets.hex()
+    if form.name == "base32":
+        return base64.b32encode(octets).decode("ascii")
+    data = binascii.b2a_base64(octets, newline=False)
+    if form.name == "base64url":
+        data = data.translate(_STANDARD_TO_URL)
+    return data.decode("ascii")

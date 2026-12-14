@@ -1,0 +1,76 @@
+"""The refusals of a text, and the types of what they carry."""
+
+from typing import Literal, TypeAlias
+
+BytesEncoding: TypeAlias = Literal["base64", "base64url", "base32", "base16"]
+Reason: TypeAlias = Literal["LENGTH", "CHARACTER", "PADDING", "TRAILING"]
+Constraint: TypeAlias = Literal["MIN_LENGTH", "MAX_LENGTH", "LENGTH"]
+
+
+class BytesError(ValueError):
+    """
+    Raised by every read when it refuses. It is always a ``BytesSyntaxError`` or a
+    ``BytesConstraintError``.
+    """
+
+
+class BytesSyntaxError(BytesError):
+    """
+    Raised when a text is not of the encoding.
+
+    ``str(error)``, the message, is for reading and may be logged whatever the text: it shows one
+    character of it at most, as an escape. No attribute holds the text. The traceback of an error
+    that was caught does, as any exception's does: ``error.with_traceback(None)`` lets go of it.
+
+    Attributes:
+        reason: Why the text was refused. The options are judged first, then the length, then the
+            characters.
+
+            - ``'LENGTH'``: the text is not a whole number of the encoding's quanta, 4 characters
+              in base64 and base64url, 8 in base32 and 2 in base16.
+            - ``'CHARACTER'``: the character at ``index`` is not of the alphabet, where one of it
+              belongs.
+            - ``'PADDING'``: the ``=`` at ``index`` cannot end the text where it stands.
+            - ``'TRAILING'``: the character at ``index`` follows the padding of base64 or
+              base64url.
+        index: Where, as an index of code points into the text passed, and not into the part that
+            ``pos`` and ``endpos`` gave. ``None`` for ``'LENGTH'``.
+    """
+
+    reason: Reason
+    index: int | None
+
+    def __init__(self, message: str, reason: Reason, index: int | None) -> None:
+        # All three are the exception's args, so that it pickles and copies as any exception does.
+        super().__init__(message, reason, index)
+        self.reason = reason
+        self.index = index
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
+class BytesConstraintError(BytesError):
+    """
+    Raised when the octets that a text's size says it holds are a number that the options of a
+    parser, or the default maximum, do not admit. It has no index: the text may be malformed as
+    well, and is not read.
+
+    Attributes:
+        constraint: The option broken: the first of ``'MIN_LENGTH'``, ``'MAX_LENGTH'`` and
+            ``'LENGTH'`` that the number breaks. ``'MAX_LENGTH'`` is also the default maximum,
+            16 MiB, where no option is set.
+        count: The number of octets counted from the size of the text, which is the number of
+            octets read where the text is of the encoding.
+    """
+
+    constraint: Constraint
+    count: int
+
+    def __init__(self, message: str, constraint: Constraint, count: int) -> None:
+        super().__init__(message, constraint, count)
+        self.constraint = constraint
+        self.count = count
+
+    def __str__(self) -> str:
+        return str(self.args[0])
