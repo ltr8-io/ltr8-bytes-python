@@ -33,7 +33,7 @@ whose `CLAUDE.md` describes the flow across repositories. The hub holds what eve
   answers. The tests here read it at the hub commit `SUITE_PIN` names;
 - `docs/surface.md`, each public name in each language;
 - `docs/differences.md`, the differences between ports that are deliberate, and the capabilities a
-  port lacks. This port lacks none;
+  port lacks. This port lacks `octets`, and 549 cases are skipped;
 - `docs/releasing.md`, the rules every release keeps.
 
 Three of the project's rules bear on every change here:
@@ -181,14 +181,16 @@ broken.
   `::test_a_minimum_beyond_the_default_with_a_maximum_of_as_much`). Options that admit nothing make
   no parser, each rule broken once, with its message
   (`test_options.py::test_options_that_admit_nothing_make_no_parser`).
-- **A refused text costs about what reading it does, and a text of any size costs a block.** A text
+- **A refused text costs up to some 20 times what reading it does, and a text of any size costs a
+  block.** A text
   over the limit is looked at in its last six characters alone
-  (`test_limits.py::test_an_ascii_text_over_the_limit_is_refused_after_looking_at_its_end_alone`,
+  (`test_limits.py::test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it`,
   `::test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan`), a text beyond ASCII
   is counted in blocks of 65,536 characters, each once
   (`::test_a_text_beyond_ascii_is_counted_in_blocks_and_none_of_it_is_encoded_at_once`,
   `::test_a_huge_text_beyond_ascii_costs_a_block_of_memory_and_no_more`), and a text refused for a
-  character holds at most the octets it would have held
+  character holds the octets the decoder had made when it refused, up to 1.0 times the octets for
+  base64 and base16, 1.13 for base64url and 1.19 for base32
   (`::test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_would_have_held`),
   and is searched once for the character
   (`::test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it`). A part with a
@@ -196,7 +198,7 @@ broken.
   (`::test_a_part_beyond_ascii_that_is_refused_is_not_copied_to_be_asked_if_it_is_ascii`).
 - **A read holds a small multiple of its octets, measured, and never a copy of the text**: at
   16 MiB of octets, by `tracemalloc`, base64 and base16 hold 1.00 times the octets, base64url 2.02,
-  and base32 2.08, or 3.14 on 3.15 for zero octets, which that version's `int` makes it count. A
+  and base32 2.08, for zero octets as for any other. A
   part of a larger text is copied once and what stands around it not at all, which adds the text to
   the figures: 2.33, 3.35, 3.68 and 3.00 times
   (`test_limits.py::test_a_read_holds_a_small_multiple_of_its_octets_and_no_copy_of_the_text`,
@@ -281,7 +283,7 @@ broken.
 These are this port's own choices, in Python's idiom.
 
 - The value is `bytes`, and the text a `str`. A `bytes` text is a `TypeError`, so the port reads no
-  octets and lacks no capability: the suite has no case of `octets`, and the 64 of a lone surrogate
+  octets: it lacks the capability `octets`, 549 cases are skipped, and the 64 of a lone surrogate
   are run.
 - An index, `pos` and `endpos` count code points. The size of a text is the octets of its UTF-8:
   `text.isascii()` says that it is its length, and any other text is counted a block of 65,536
@@ -299,4 +301,4 @@ These are this port's own choices, in Python's idiom.
 - The port has no read of octets as a text, and no read that answers why a text is refused without
   raising it, for the surface asks neither of Python.
 - Where a text is refused after the decoder has run, the scan that finds why uses a regular
-  expression over the range, which copies nothing, at about 10 ns a character.
+  expression over the range, which copies nothing, at about 5 ns a character.

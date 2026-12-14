@@ -132,6 +132,11 @@ GOOD: dict[str, Any] = {
         {"refused": {"reason": "BAD", "index": -1}},
         {"refused": {"reason": "BAD", "index": 2}},
         {"refused": {"reason": "ODD", "index": 0}},
+        # A null is no absence: ``"index": null`` beside a reason that has none, and ``"octets"``.
+        {"refused": {"reason": "ODD", "index": None}},
+        {"refused": {"reason": "BAD", "index": None}},
+        {"input": ..., "octets": None},
+        {"octets": None},
         {"refused": {"reason": "BAD", "index": 0, "constraint": "max"}},
         {"format": "test", "refused": ..., "accepted": True, "written": "a"},
         {"format": "test", "input": ..., "value": True, "refused": ..., "written": "a"},

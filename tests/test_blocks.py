@@ -170,3 +170,16 @@ def test_a_run_of_equals_signs_that_ends_a_part_stops_at_the_start_of_the_part(
     with pytest.raises(BytesConstraintError) as caught:
         BytesParser(encoding, min_length=1).parse(document, end - 1, end)
     assert (caught.value.constraint, caught.value.count) == ("MIN_LENGTH", 0)
+
+
+@pytest.mark.parametrize(
+    ("encoding", "text", "octets"),
+    [("base64", "TQ==", b"M"), ("base64url", "TQ==", b"M"), ("base32", "MY======", b"f")],
+)
+def test_the_padding_of_a_str_subclass_is_counted_from_the_text_and_not_from_its_getitem(
+    encoding: Any, text: str, octets: bytes
+) -> None:
+    # The count of the octets is the size less the padding, and the padding is found by what the
+    # text holds at its end.
+    assert BytesParser(encoding, length=1).parse(Odd(text)) == octets
+    assert BytesParser(encoding, length=1).parse(Odd("[" + text + "]"), 1, 1 + len(text)) == octets

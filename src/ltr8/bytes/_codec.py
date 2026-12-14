@@ -71,6 +71,15 @@ def _base64url(part: str) -> bytes | None:
     return b"".join(blocks)
 
 
+def _octets(digits: bytes) -> bytes:
+    # A digit before the block, so that the number is never small. On Python 3.14 and 3.15 the
+    # number of a long run of zero digits was seen to keep the memory made for its digits, and
+    # those versions reuse a few freed small integers: a program that kept an ordinary ``int`` then
+    # kept a block of that memory. ``tests/test_limits.py`` holds it.
+    count = len(digits) * 5 // 8
+    return int(b"1" + digits, 32).to_bytes(count + 1, "big")[1:]
+
+
 def _base32(part: str) -> bytes | None:
     padding = trailing_run(part, 0, len(part), 7)
     if padding not in (0, 1, 3, 4, 6):
@@ -86,12 +95,12 @@ def _base32(part: str) -> bytes | None:
             return None
         digits = data.translate(_TO_DIGITS)
         if block + _BLOCK <= whole:
-            blocks.append(int(digits, 32).to_bytes(len(digits) * 5 // 8, "big"))
+            blocks.append(_octets(digits))
             continue
         # The last block: its whole quanta, and the characters of the quantum that padding ends.
         full = len(digits) - len(digits) % 8
         if full:
-            blocks.append(int(digits[:full], 32).to_bytes(full * 5 // 8, "big"))
+            blocks.append(_octets(digits[:full]))
         tail = digits[full:]
         if tail:
             bits = len(tail) * 5

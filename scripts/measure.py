@@ -6,7 +6,8 @@ no test of the library holds a figure of a clock.
 
     python scripts/measure.py
 
-It reads the library in ``src/`` of this checkout, and needs about 3 GB for the largest text.
+It reads the library in ``src/`` of this checkout, and needs about 1 GB for the largest text, and
+more where the allocator keeps freed blocks.
 """
 
 import contextlib

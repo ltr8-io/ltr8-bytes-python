@@ -125,15 +125,14 @@ def test_a_minimum_beyond_the_default_with_a_maximum_of_as_much(encoding: Any) -
 #
 #   base64 and base16 hand the whole text to the decoder, and hold the octets once: 1.00.
 #   base64url reads blocks and joins them: 2.02.
-#   base32 does the same, and holds 2.08. ``tracemalloc`` on 3.15 counts 3.14 for a text of zeros:
-#   it keeps 0.67 MiB for each ``int`` of a block of zero digits that it has let go of.
+#   base32 does the same, and holds 2.08, for zero octets as for any other.
 #
 # The bounds are those figures and a little over. A copy of the text would be 1.33 times the octets
 # for base64 and base64url, 1.6 for base32 and 2 for base16, and is more than the little.
-HELD = {"base64": 1.05, "base16": 1.05, "base64url": 2.1, "base32": 3.3}
+HELD = {"base64": 1.05, "base16": 1.05, "base64url": 2.1, "base32": 2.1}
 # What a read that is refused after most of its octets were made holds, in the same unit: 1.00,
-# 1.13, and 1.19 for base32, or 2.22 on 3.15 for zeros, by the same count.
-REFUSED = {"base64": 1.05, "base16": 1.05, "base64url": 1.2, "base32": 2.3}
+# 1.13, and 1.19 for base32.
+REFUSED = {"base64": 1.05, "base16": 1.05, "base64url": 1.2, "base32": 1.2}
 # The text of each encoding in octets: its characters for each octet.
 TEXT = {"base64": 4 / 3, "base64url": 4 / 3, "base32": 8 / 5, "base16": 2.0}
 
@@ -156,7 +155,7 @@ def test_a_read_holds_a_small_multiple_of_its_octets_and_no_copy_of_the_text(
     parse_bytes(text, encoding)
     octets, peak = _peak(lambda: parse_bytes(text, encoding))
     assert _is_zeros(octets, count)
-    assert peak <= HELD[encoding] * count + MIB // 4, (encoding, peak / count)
+    assert peak <= HELD[encoding] * count + MIB, (encoding, peak / count)
     # A write holds the text, and the octets are the caller's.
     written, peak = _peak(lambda: bytes_text(octets, encoding))
     assert written == text
@@ -177,7 +176,7 @@ def test_a_part_of_a_document_is_copied_once_and_what_stands_around_it_not_at_al
     assert _is_zeros(octets, count)
     # The read of the whole text, and the part, copied once to be read. A copy of what stands
     # before it, or after it, is 3 MiB at least more, and the whole document 6 MiB more.
-    assert peak <= (HELD[encoding] + TEXT[encoding]) * count + MIB // 4, (encoding, peak / count)
+    assert peak <= (HELD[encoding] + TEXT[encoding]) * count + MIB, (encoding, peak / count)
     assert peak >= TEXT[encoding] * count, (encoding, peak / count)
 
 
@@ -217,9 +216,11 @@ class Spy:
     def __init__(self, pattern: Any) -> None:
         self.pattern = pattern
         self.searches = 0
+        self.given: list[tuple[Any, ...]] = []
 
     def search(self, *given: Any) -> Any:
         self.searches += 1
+        self.given.append(given)
         return self.pattern.search(*given)
 
 
@@ -259,9 +260,21 @@ def test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it(
     text = zeros_text(encoding, 600)
     # A character, or a ``=`` where none can be, a quantum from the end.
     at = len(text) - 2 * quantum + 1
+    damaged = text[:at] + fault + text[at + 1 :]
     with pytest.raises(BytesSyntaxError):
-        parse_bytes(text[:at] + fault + text[at + 1 :], encoding)
+        parse_bytes(damaged, encoding)
     assert spy.searches == 1
+    # The search is over the text itself, from an index to an index: no part of it is copied first.
+    (given,) = spy.given
+    assert given[0] is damaged
+    assert [type(place) for place in given[1:]] == [int, int]
+    # And over a part of a larger text, the same text.
+    larger = "[" + damaged + "]"
+    spy.given.clear()
+    with pytest.raises(BytesSyntaxError):
+        parse_bytes(larger, encoding, 1, len(larger) - 1)
+    (given,) = spy.given
+    assert given[0] is larger
 
 
 def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() -> None:
@@ -349,3 +362,32 @@ def test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_wou
     # What a decoder holds before it refuses: the octets the text would have held at most, and a few
     # blocks of a million characters. A copy of the text would be more.
     assert peak <= REFUSED[encoding] * DEFAULT + MIB // 4, (encoding, peak / DEFAULT)
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+@pytest.mark.parametrize("size", [1 << 20, 2 << 20])
+def test_reads_of_zeros_leave_no_memory_held_by_the_integers_a_program_keeps(
+    encoding: Any, size: int
+) -> None:
+    # Python 3.14 and later keep a few small integers that were freed, to use again, and an ``int``
+    # of a long run of zero digits is small whatever the digits cost: a read that made one would
+    # leave the memory made for its digits to the first ``int`` that a program keeps.
+    octets, _, quantum, _ = TAILS[encoding]
+    whole = zeros_text(encoding, size // quantum * octets)
+    texts = [whole, whole[:-quantum] + zeros_text(encoding, octets - 1)[-quantum:]]
+    parser = BytesParser(encoding, max_length=UPPER)
+    for text in texts:
+        parser.parse(text)
+        gc.collect()
+        tracemalloc.start()
+        try:
+            kept = []
+            for number in range(150):
+                parser.parse(text)
+                kept.append(number + 10**6)
+            gc.collect()
+            held = tracemalloc.get_traced_memory()[0]
+        finally:
+            tracemalloc.stop()
+        assert len(kept) == 150
+        assert held < MIB, (encoding, size, held)

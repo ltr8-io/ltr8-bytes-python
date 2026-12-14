@@ -155,19 +155,18 @@ Measured by `scripts/measure.py`, in one run on one machine. No test of the libr
 
 | One read, 16 MiB of octets | base64 | base64url | base32 | base16 |
 | -------------------------- | -----: | --------: | -----: | -----: |
-| Python 3.11, time          | 29 ms  | 42 ms     | 53 ms  | 8 ms   |
-| Python 3.15, time          | 5 ms   | 28 ms     | 60 ms  | 17 ms  |
+| Python 3.11, time          | 28 ms  | 41 ms     | 55 ms  | 7 ms   |
+| Python 3.15, time          | 5 ms   | 14 ms     | 58 ms  | 14 ms  |
 | Memory beyond the text     | 1.00 x the octets | 2.02 x | 2.08 x | 1.00 x |
 
-The memory is the peak of `tracemalloc` over a text of random octets. On Python 3.15 it counts up to
-3.14 times for base32 of zero octets, since it keeps 0.67 MiB for each block of digits that
-`int` has read, and let go. A read of a part of a text copies the part once, and nothing of what
-stands before or after it: base64 of 16 MiB read from a document holds 2.33 times the octets, which
-is the octets once and the part, 1.33 times, once. The memory of a read of 128 MiB is eight times
-that, and so is its time. A write of 16 MiB takes 1 to 19 ms in every encoding but base32, which
-takes 0.6 s on 3.11 and 8 ms on 3.15.
+The memory is the peak of `tracemalloc`, for zero octets as for any other. A read of a part of a
+text copies the part once, and nothing of what stands before or after it: base64 of 16 MiB read from
+a document holds 2.33 times the octets, which is the octets once and the part, 1.33 times, once. The
+memory of a read of 128 MiB is eight times that, and so is its time. A write of 16 MiB takes 1 to 19
+ms in every encoding but base32, which takes 0.5 s on 3.11 and 8 ms on 3.15.
 
-A text that is refused costs about what reading it does, and at times more:
+A text that is refused costs up to some 20 times what reading it does, and less where its size
+refuses it:
 
 - A text over the limit is refused after looking at the end of it, to find its padding, and nothing
   else. A text of 1 GiB is refused at once, with no memory.
@@ -175,9 +174,9 @@ A text that is refused costs about what reading it does, and at times more:
   one block: 100 million characters take 90 ms and 0.2 MiB. A part that holds one character beyond
   ASCII is refused at that, and is not copied to be asked.
 - A text that is refused for a character is first offered to the decoder, which holds the octets it
-  had made, and then searched once for the character, at about 10 ns a character without a copy:
-  base64 of 16 MiB is read in 29 ms on 3.11 and 5 ms on 3.15, and is refused at its last quantum in
-  118 ms and 105 ms, and refused at its middle in 64 and 70 ms. The search is the most of that, and
+  had made, and then searched once for the character, at about 5 ns a character without a copy:
+  base64 of 16 MiB is read in 28 ms on 3.11 and 5 ms on 3.15, and is refused at its last quantum in
+  124 ms and 105 ms, and refused at its middle in 59 and 51 ms. The search is the most of that, and
   the host decoder's own refusal is the rest.
 - The octets that a refused text of base64 and base16 holds are as many as the decoder had made, up
   to the octets the text would have held: 1.0 times. Base64url holds 1.13 times, and base32 1.19.
