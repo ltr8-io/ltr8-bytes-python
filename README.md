@@ -104,8 +104,9 @@ keep it, and share it between threads. Every option is passed by keyword.
 ## Conformance to RFC 4648
 
 The library passes every case of the project's conformance suite, kept at the hub, at the commit its
-file `SUITE_PIN` names: 3,256 cases of 13 files. It skips none, since this port lacks no capability,
-and runs the 64 cases of a text that holds a lone surrogate, as a `str` can. Each case is asked of
+file `SUITE_PIN` names: 3,813 cases of 14 files. It runs 3,264 and skips 549, the cases of `octets`,
+a capability this port lacks, since it reads a `str` alone. It runs the 64 cases of a text that
+holds a lone surrogate, as a `str` can. Each case is asked of
 the plain reads, of a parser made with its options, of the read that answers `None`, of the one that
 answers whether, and of a range of a larger text.
 
