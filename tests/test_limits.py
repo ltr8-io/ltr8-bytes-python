@@ -22,9 +22,10 @@ from ltr8.bytes import (
     parse_bytes,
     try_parse_bytes,
 )
-from ltr8.bytes._utf8_length import _BLOCK
 
 MIB = 1024 * 1024
+# The characters of a text beyond ASCII that are counted at once, as the README says.
+_BLOCK = 65_536
 DEFAULT = 16 * MIB
 UPPER = 128 * MIB
 
@@ -126,7 +127,7 @@ HELD = {"base64": 1.05, "base16": 1.05, "base64url": 2.1, "base32": 3.3}
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
-def test_the_memory_of_a_read_is_the_octets_once_or_twice_and_never_the_text_again(
+def test_the_memory_of_a_read_is_the_octets_once_or_twice_and_not_the_text(
     encoding: Any,
 ) -> None:
     count = 8 * MIB

@@ -59,7 +59,7 @@ def test_b32decode_reads_lower_case_only_where_asked_and_this_library_never() ->
     assert _refused("mzxw6ytb", "base32") == ("CHARACTER", 0)
 
 
-def test_a_3_11_strict_mode_that_reads_padding_after_a_whole_quantum_is_held_off() -> None:
+def test_padding_past_a_whole_quantum_is_refused_where_3_11_reads_it() -> None:
     # Python 3.11 reads this as ``Man``, and later lines refuse it: this library refuses it in all.
     assert _refused("TWFu====", "base64") == ("PADDING", 4)
     assert _refused("TWFu====", "base64url") == ("PADDING", 4)

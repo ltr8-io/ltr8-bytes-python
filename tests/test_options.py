@@ -121,6 +121,14 @@ def test_a_parser_holds_plain_ints_and_not_the_callers_objects() -> None:
     assert parser == BytesParser("base16", length=2, min_length=2)
 
 
+def test_a_parser_pickles_as_its_options_alone() -> None:
+    # Not the form it reads by, which holds a compiled pattern of a private module.
+    data = pickle.dumps(BytesParser("base32", length=3))
+    assert b"_forms" not in data
+    assert b"Form" not in data
+    assert len(data) < 200
+
+
 def test_the_encoding_is_held_as_the_librarys_own_str() -> None:
     class Name(str):
         __slots__ = ()
@@ -163,7 +171,7 @@ def test_a_parser_is_immutable() -> None:
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
-def test_each_option_judges_the_octets_a_text_holds_and_names_the_first_it_breaks(
+def test_each_option_judges_the_octets_and_names_the_first_it_breaks(
     encoding: Any,
 ) -> None:
     text = {"base64": "TWFu", "base64url": "TWFu", "base32": "ORSXG5A=", "base16": "666f6f"}[
@@ -248,7 +256,7 @@ def test_the_options_are_judged_before_the_length_and_before_any_character(encod
     assert syntax.value.reason == "CHARACTER"
 
 
-def test_the_count_is_the_octets_of_utf8_less_the_padding_and_a_lone_surrogate_is_three() -> None:
+def test_the_count_is_the_octets_of_utf8_less_the_padding() -> None:
     def counted(text: str, encoding: Any) -> int:
         with pytest.raises(BytesConstraintError) as caught:
             BytesParser(encoding, max_length=0).parse(text)

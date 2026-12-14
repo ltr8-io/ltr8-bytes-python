@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ltr8-bytes"
 version = "0.0.0.dev0"
-description = "A strict reader and writer of the base encodings of RFC 4648: base64, base64url, base32 and base16."
+description = "A strict reader and writer of RFC 4648: base64, base64url, base32 and base16."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
