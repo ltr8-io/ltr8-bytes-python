@@ -17,6 +17,7 @@ from ltr8.bytes import (
     BytesError,
     BytesParser,
     BytesSyntaxError,
+    bytes_text,
     is_valid_bytes,
     parse_bytes,
     try_parse_bytes,
@@ -117,19 +118,37 @@ def test_a_minimum_beyond_the_default_with_a_maximum_of_as_much(encoding: Any) -
     assert caught.value.constraint == "MIN_LENGTH"
 
 
-def test_the_memory_of_a_read_is_the_text_and_the_octets_and_a_little_more() -> None:
-    for encoding in BYTES_ENCODINGS:
-        text = zeros_text(encoding, 4 * MIB)
-        parse_bytes(text, encoding)
-        tracemalloc.start()
-        try:
-            octets = parse_bytes(text, encoding)
-            peak = tracemalloc.get_traced_memory()[1]
-        finally:
-            tracemalloc.stop()
-        assert _is_zeros(octets, 4 * MIB)
-        # The octets, and what a decoder needs beside them: no more than twice the text's own size.
-        assert peak <= 4 * MIB + 2 * len(text), (encoding, peak)
+# What a read holds beyond the text it is given, in the octets it makes: base64 and base16 hand the
+# decoder the text and hold the octets alone, and the others read in blocks and join them.
+# What a read that is refused after most of its octets were made holds, in the same unit.
+REFUSED = {"base64": 1.0, "base16": 1.0, "base64url": 1.2, "base32": 2.4}
+HELD = {"base64": 1.05, "base16": 1.05, "base64url": 2.1, "base32": 3.3}
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_the_memory_of_a_read_is_the_octets_once_or_twice_and_never_the_text_again(
+    encoding: Any,
+) -> None:
+    count = 8 * MIB
+    text = zeros_text(encoding, count)
+    parse_bytes(text, encoding)
+    tracemalloc.start()
+    try:
+        octets = parse_bytes(text, encoding)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert _is_zeros(octets, count)
+    assert peak <= HELD[encoding] * count + MIB, (encoding, peak / count)
+    # A write holds the text, and the octets are the caller's.
+    tracemalloc.start()
+    try:
+        written = bytes_text(octets, encoding)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert written == text
+    assert peak <= 2.1 * len(text) + MIB, (encoding, peak / len(text))
 
 
 class Watched(str):
@@ -258,6 +277,6 @@ def test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_wou
         tracemalloc.stop()
     assert caught.value.reason == "CHARACTER"
     assert caught.value.index == len(text) - quantum
-    # What a decoder holds before it refuses, which is the octets the text would have held at most,
-    # and a few blocks of a million characters, and nothing of the size of the text.
-    assert peak < DEFAULT + 4 * MIB, (encoding, peak)
+    # What a decoder holds before it refuses: the octets the text would have held at most, and a few
+    # blocks of a million characters. A copy of the text would be more.
+    assert peak <= REFUSED[encoding] * DEFAULT + 2 * MIB, (encoding, peak / DEFAULT)

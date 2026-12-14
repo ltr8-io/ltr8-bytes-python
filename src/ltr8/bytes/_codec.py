@@ -18,6 +18,8 @@ _URL_TO_STANDARD: Final = bytes.maketrans(b"-_+/", b"+/!!")
 _STANDARD_TO_URL: Final = bytes.maketrans(b"+/", b"-_")
 # Characters of base32 read in one step: a multiple of 8, so that each step ends on a quantum.
 _BLOCK: Final = 1 << 20
+# Quanta of base32 written at once.
+_WRITE_QUANTA: Final = 1 << 16
 
 
 def decode(text: str, start: int, end: int, form: Form) -> bytes | None:
@@ -107,7 +109,14 @@ def encode(octets: bytes | bytearray | memoryview, form: Form) -> str:
     if form.name == "base16":
         return octets.hex()
     if form.name == "base32":
-        return base64.b32encode(octets).decode("ascii")
+        # In blocks of whole quanta, which the standard library's writer holds a small object for
+        # each quantum of: a block at a time, a text of any size holds the text once, and its join.
+        view = memoryview(octets)
+        step = 5 * _WRITE_QUANTA
+        return "".join(
+            base64.b32encode(view[block : block + step]).decode("ascii")
+            for block in range(0, len(view), step)
+        )
     data = binascii.b2a_base64(octets, newline=False)
     if form.name == "base64url":
         data = data.translate(_STANDARD_TO_URL)

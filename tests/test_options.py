@@ -13,6 +13,7 @@ from ltr8.bytes import (
     BYTES_ENCODINGS,
     BytesConstraintError,
     BytesParser,
+    BytesSyntaxError,
     is_valid_bytes,
     parse_bytes,
 )
@@ -222,3 +223,45 @@ def test_violation_judges_a_number_of_octets_and_names_nothing_of_their_content(
 def test_the_default_parser_and_the_plain_reads_judge_alike() -> None:
     assert parse_bytes("TWFu", "base64") == BytesParser("base64").parse("TWFu")
     assert is_valid_bytes("TWFu", "base64") is BytesParser("base64").is_valid("TWFu")
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_the_options_are_judged_before_the_length_and_before_any_character(encoding: Any) -> None:
+    # Each text is malformed in a way, and the options refuse it first, by its size.
+    quantum = {"base64": 4, "base64url": 4, "base32": 8, "base16": 2}[encoding]
+    broken = ["$" * (quantum * 3), "$" * (quantum * 3 + 1), "=" * quantum, "\U000000e9" * quantum]
+    for text in broken:
+        for options, constraint in (
+            ({"max_length": 0}, "MAX_LENGTH"),
+            ({"length": 1000}, "LENGTH"),
+            ({"min_length": 1000}, "MIN_LENGTH"),
+        ):
+            with pytest.raises(BytesConstraintError) as caught:
+                BytesParser(encoding, **options).parse(text)
+            assert caught.value.constraint == constraint
+    # Where the options admit it, the length is the next to be judged, and then the characters.
+    with pytest.raises(BytesSyntaxError) as syntax:
+        BytesParser(encoding).parse("$" * (quantum + 1))
+    assert syntax.value.reason == "LENGTH"
+    with pytest.raises(BytesSyntaxError) as syntax:
+        BytesParser(encoding).parse("$" * quantum)
+    assert syntax.value.reason == "CHARACTER"
+
+
+def test_the_count_is_the_octets_of_utf8_less_the_padding_and_a_lone_surrogate_is_three() -> None:
+    def counted(text: str, encoding: Any) -> int:
+        with pytest.raises(BytesConstraintError) as caught:
+            BytesParser(encoding, max_length=0).parse(text)
+        return caught.value.count
+
+    # ``TW$=`` counts two, and ``\\U000000e9`` is two octets of UTF-8 and counts as two characters.
+    assert counted("TW$=", "base64") == 2
+    assert counted("TW$=", "base64url") == 2
+    assert counted("\U000000e9AAA", "base64") == 3
+    assert counted("\U0001f600AAA", "base64") == 5
+    assert counted("\ud800AAA", "base64") == 4
+    # Two ``=`` at most are padding in base64, so the third is a character of the count.
+    assert counted("AAA===", "base64") == 4 * 6 // 8
+    assert counted("A=======", "base32") == (8 - 6) * 5 // 8
+    # Base16 has no padding, so ``=`` is a character.
+    assert counted("AA=", "base16") == 3 * 4 // 8
