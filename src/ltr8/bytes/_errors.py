@@ -2,8 +2,11 @@
 
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
+# A minor version may add an encoding; a caller that matches every encoding keeps a default arm.
 BytesEncoding: TypeAlias = Literal["base64", "base64url", "base32", "base16"]
+# A minor version may add a reason; a caller that matches every reason keeps a default arm.
 Reason: TypeAlias = Literal["LENGTH", "CHARACTER", "PADDING", "TRAILING"]
+# A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 Constraint: TypeAlias = Literal["MIN_LENGTH", "MAX_LENGTH", "LENGTH"]
 # A memoryview of any item type is taken, as the bytes it holds: ``memoryview(b"a").cast("c")`` is
 # a ``memoryview[bytes]``, which a type checker takes to be another type than ``memoryview[int]``.
