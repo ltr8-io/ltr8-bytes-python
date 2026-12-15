@@ -27,36 +27,22 @@ def _syntax(text: str, encoding: Any, *options: int) -> BytesSyntaxError:
 
 
 @pytest.mark.parametrize(
-    ("character", "shown"),
-    [
-        ("$", "'$'"),
-        ("\n", "'\\n'"),
-        ("\x00", "'\\x00'"),
-        ("\x7f", "'\\x7f'"),
-        ("\U000000e9", "'\\xe9'"),
-        ("\U0000ff21", "'\\uff21'"),
-        ("\U0001f600", "'\\U0001f600'"),
-        ("\ud800", "'\\ud800'"),
-        ("'", '"\'"'),
-        ("\\", "'\\\\'"),
-        ("-", "'-'"),
-    ],
+    "character",
+    ["$", "\n", "\x00", "\x7f", "\U000000e9", "\U0000ff21", "\U0001f600", "\ud800", "'", "\\", "-"],
 )
-def test_the_message_of_a_character_shows_it_as_an_escape(character: str, shown: str) -> None:
+def test_the_message_of_a_character_states_the_index_and_holds_nothing_of_the_text(
+    character: str,
+) -> None:
     start = len(BEFORE)
-    error = _syntax(BEFORE + "AA" + character + "A", "base64", start)
-    assert (error.reason, error.index) == ("CHARACTER", start + 2)
-    assert str(error) == (
-        f"the character at index {start + 2}, {shown}, is not of the base64 alphabet"
-    )
-    error = _syntax(BEFORE + "AA" + character + "A", "base16", start)
-    assert (
-        str(error) == f"the character at index {start + 2}, {shown}, is not of the base16 alphabet"
-    )
-    error = _syntax(BEFORE + "AA" + character + "AAAAA", "base32", start)
-    assert (
-        str(error) == f"the character at index {start + 2}, {shown}, is not of the base32 alphabet"
-    )
+    for encoding, tail in (("base64", "A"), ("base16", "A"), ("base32", "AAAAA")):
+        error = _syntax(BEFORE + "AA" + character + tail, encoding, start)
+        assert (error.reason, error.index) == ("CHARACTER", start + 2)
+        message = f"the character at index {start + 2} is not of the {encoding} alphabet"
+        assert str(error) == message
+        # The message is the same for every character, so it holds none of this one.
+        assert character not in str(error)
+        assert error.__cause__ is None
+        assert error.__context__ is None
 
 
 def test_the_messages_of_each_other_kind_of_refusal_are_these() -> None:
@@ -154,16 +140,80 @@ def test_a_refusal_for_length_has_no_index_and_the_others_have_one() -> None:
     assert not hasattr(caught.value, "index")
 
 
-def test_keeps_nothing_of_the_text() -> None:
-    text = "the-secret\n" * 3 + "AAAA"
-    error = _syntax(text, "base64")
-    for held in (*error.args, vars(error).values()):
-        assert "secret" not in repr(held)
-    assert "secret" not in repr(error)
-    assert "secret" not in str(error)
-    with pytest.raises(BytesConstraintError) as caught:
-        BytesParser("base64", length=1).parse(text)
-    assert "secret" not in repr(caught.value)
+# A text of each encoding that carries a key, as a token does, in the alphabet of its form.
+KEYS = {
+    "base64": "c2VjcmV0S2V5MTIzNDU2",
+    "base64url": "c2VjcmV0LV9LZXk-Pz8_",
+    "base32": "ONSWG4TFOQWWK6ZRGI2TK===",
+    "base16": "7365637265744b6579313233",
+}
+# A character that no message holds, beyond ASCII among them.
+FAULTS = ("$", "\u00e9", "\U0001f600", "\ud800")
+
+
+def _holds_nothing(error: BytesError, text: str) -> None:
+    """No message, field, argument, cause, context or note holds a run of three characters."""
+    shown = [repr(error), str(error), repr(error.args), repr(vars(error))]
+    assert error.__cause__ is None
+    assert error.__context__ is None
+    assert not getattr(error, "__notes__", [])
+    for at in range(len(text) - 2):
+        run = text[at : at + 3]
+        for one in shown:
+            assert run not in one, (run, one)
+    for character in set(text):
+        if ord(character) > 0x7E:
+            assert not any(character in one for one in shown)
+
+
+def _refusals(encoding: Any, key: str) -> list[tuple[BytesError, str]]:
+    """Every kind of refusal that a text of the key can have, each with its text."""
+    found: list[tuple[BytesError, str]] = []
+    texts = [key + "A", key[:-1], key + "=", key + "=A"]
+    texts += [key[:3] + fault + key[4:] for fault in FAULTS]
+    texts += [key + fault + key for fault in FAULTS]
+    texts += [key[:-4] + "A=AA", key[:-4] + "AA==" + key, key[:16] + "AAAAAA=="]
+    for text in texts:
+        for pos, endpos in ((0, 10**9), (2, len(text) - 1)):
+            try:
+                parse_bytes(text, encoding, pos, endpos)
+            except BytesSyntaxError as error:
+                found.append((error, text))
+        for parser in (
+            BytesParser(encoding, length=1),
+            BytesParser(encoding, min_length=1000),
+            BytesParser(encoding, max_length=1),
+        ):
+            try:
+                parser.parse(text)
+            except BytesError as error:
+                found.append((error, text))
+    return found
+
+
+@pytest.mark.parametrize("encoding", ["base64", "base64url", "base32", "base16"])
+def test_a_refusal_holds_nothing_of_the_text_on_every_path(encoding: Any) -> None:
+    refusals = _refusals(encoding, KEYS[encoding])
+    kinds = {
+        (error.reason if isinstance(error, BytesSyntaxError) else error.constraint)
+        for error, _ in refusals
+        if isinstance(error, BytesSyntaxError | BytesConstraintError)
+    }
+    assert {"LENGTH", "CHARACTER", "MIN_LENGTH", "MAX_LENGTH"} <= kinds
+    if encoding != "base16":
+        assert "PADDING" in kinds
+    assert len(refusals) > 60
+    for error, text in refusals:
+        _holds_nothing(error, text)
+
+
+def test_a_refusal_of_each_reason_is_made_where_it_is_raised_and_has_no_cause() -> None:
+    # The decoder of the host refuses first, and its error is no cause of the one raised.
+    for text in ("QUJD\n", "QUJD=", "QU=D", "QUJDRA=A"):
+        error = _syntax(text, "base64")
+        assert error.__cause__ is None
+        assert error.__context__ is None
+        assert error.__suppress_context__ is False
 
 
 def test_holds_the_text_by_its_traceback_alone() -> None:

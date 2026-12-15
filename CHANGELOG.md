@@ -11,3 +11,12 @@ What each version of `ltr8-bytes` changed. The versions are the project's, the s
   `max_length`, in octets, and refuses a text for them with a `BytesConstraintError` that names the
   option. A text of more than 16 MiB of octets is refused unless a `max_length` or a `length`
   raises that, to 128 MiB at most ([ltr8-io/ltr8-bytes#22](https://github.com/ltr8-io/ltr8-bytes/issues/22)).
+- Changed: the options `length`, `min_length` and `max_length` count the octets that the text's
+  code points stand for, one for each code point, a lone surrogate among them, where they counted
+  the octets of its UTF-8. The defaults, 16 MiB and 128 MiB at most, do not change, and no accepted
+  text does, since an accepted text is ASCII. A text beyond ASCII is sized at once, and is no longer
+  counted in blocks. The conformance suite is pinned at ltr8-io/ltr8-bytes `481fae9`
+  ([ltr8-io/ltr8-bytes#32](https://github.com/ltr8-io/ltr8-bytes/issues/32)).
+- Removed: the character in the message of a `BytesSyntaxError` for `'CHARACTER'`. A refusal holds
+  nothing of the text: its message states the reason, the index and a length or a count
+  ([ltr8-io/ltr8-bytes#34](https://github.com/ltr8-io/ltr8-bytes/issues/34)).

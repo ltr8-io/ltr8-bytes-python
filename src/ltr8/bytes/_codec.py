@@ -29,8 +29,8 @@ _WRITE_QUANTA: Final = 1 << 16
 def decode(text: str, start: int, end: int, form: Form, ascii_only: bool) -> bytes | None:
     """
     The octets of ``text[start:end]``, whose length is a whole number of quanta, or None where it
-    is no text of the form. ``ascii_only`` says that the range is ASCII, which the caller knows from
-    its size in UTF-8; a range that is not is no text of the form, and is not copied.
+    is no text of the form. ``ascii_only`` says that the range is ASCII, as ``_forms.is_ascii``
+    finds; a range that is not is no text of the form, and is not copied.
     """
     if not ascii_only:
         return None

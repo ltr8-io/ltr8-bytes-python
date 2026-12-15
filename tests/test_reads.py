@@ -186,14 +186,14 @@ def test_a_lone_surrogate_is_a_character_that_is_none() -> None:
         quantum = QUANTA[encoding]
         assert _refusal("\ud800" + quantum[1:], encoding) == ("CHARACTER", 0)
         assert _refusal(quantum[:-1] + "\udfff", encoding) == ("CHARACTER", len(quantum) - 1)
-    # A high surrogate and a low one after it are two lone ones in a ``str``, three octets each.
+    # A high surrogate and a low one after it are two lone ones in a ``str``, a code point each.
     pair = chr(0xD83D) + chr(0xDE00)
     assert len(pair) == 2
-    parser = BytesParser("base16", max_length=2)
+    parser = BytesParser("base16", max_length=0)
     assert parser.try_parse(pair) is None
     with pytest.raises(BytesConstraintError) as caught:
         parser.parse(pair)
-    assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", 3)
+    assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", 1)
 
 
 def test_bytes_text_takes_the_three_kinds_of_octets() -> None:

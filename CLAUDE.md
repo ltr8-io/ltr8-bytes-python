@@ -7,7 +7,6 @@ A Python library, `ltr8.bytes`. It depends on nothing. Every module but `__init_
 | `_read.py` | The read: the range that `pos` and `endpos` give, the options and their judgement of the size, the order of what is judged, and the refusal of a text |
 | `_forms.py` | Four of the five forms of RFC 4648 (section 7, base32hex, is not read), each with its quantum, its bits and its padding, and the scan that says why a text is none of them |
 | `_codec.py` | The octets of a text, by the standard library's decoders, which judge a text that is read, and the text of octets |
-| `_utf8_length.py` | The size of a range of a text in UTF-8, in blocks |
 | `_parser.py` | `parse_bytes`, `try_parse_bytes`, `is_valid_bytes`, `bytes_text`, and `BytesParser` |
 | `_errors.py` | The refusals and the types of their values |
 
@@ -164,14 +163,14 @@ broken.
   other Python ports have it).
   `suite_reader.py` knows nothing of base encodings, so that another port can take it.
 - **The library agrees with a second reading** that shares no code with it: a walk of the text one
-  character at a time, in quanta, with a register of bits, and a count of the UTF-8 by hand. Over
+  character at a time, in quanta, with a register of bits, and a count of the code points by hand. Over
   every short text of a small alphabet, with and without options, over random octets, their text
   and the text damaged, and over random texts of every character (`test_differential.py`).
 - **The options are judged first, from the size of the text and before any character**, then the
   length of the text in code points, then the characters
   (`test_options.py::test_the_options_are_judged_before_the_length_and_before_any_character`). The
-  number counted is the octets of the text's UTF-8, a lone surrogate three, less the `=` that end it
-  (`test_options.py::test_the_count_is_the_octets_of_utf8_less_the_padding`).
+  number counted is the octets the text's code points stand for, a lone surrogate one, less the `=`
+  that end it (`test_options.py::test_the_count_is_the_code_points_less_the_padding`).
   Where more than one option is broken the first of `MIN_LENGTH`, `MAX_LENGTH` and `LENGTH` is named
   (`test_options.py::test_each_option_judges_the_octets_and_names_the_first_it_breaks`).
 - **The default maximum is 16 MiB and the upper bound 128 MiB**, each read and refused one octet
@@ -183,14 +182,14 @@ broken.
   `::test_a_minimum_beyond_the_default_with_a_maximum_of_as_much`). Options that admit nothing make
   no parser, each rule broken once, with its message
   (`test_options.py::test_options_that_admit_nothing_make_no_parser`).
-- **A refused text costs up to some 20 times what reading it does, and a text of any size costs a
-  block.** A text
+- **A refused text costs up to some 20 times what reading it does, and the size of a text costs
+  nothing.** A text
   over the limit is looked at in its last six characters alone
   (`test_limits.py::test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it`,
   `::test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan`), a text beyond ASCII
-  is counted in blocks of 65,536 characters, each once
-  (`::test_a_text_beyond_ascii_is_counted_in_blocks_and_none_of_it_is_encoded_at_once`,
-  `::test_a_huge_text_beyond_ascii_costs_a_block_of_memory_and_no_more`), and a text refused for a
+  is sized by its code points, which is its length, and none of it is read or encoded for that
+  (`::test_a_text_beyond_ascii_is_sized_in_code_points_and_none_of_it_is_read_or_encoded`,
+  `::test_a_huge_text_beyond_ascii_costs_no_memory_and_is_counted_in_code_points`), and a text refused for a
   character holds the octets the decoder had made when it refused, up to 1.0 times the octets for
   base64 and base16, 1.13 for base64url and 1.19 for base32
   (`::test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_would_have_held`),
@@ -258,16 +257,18 @@ broken.
   (`::test_two_parsers_of_the_same_options_are_equal_hash_alike_and_copy_whole`). It is immutable
   (`::test_a_parser_is_immutable`). Its pickle holds its options alone
   (`::test_a_parser_pickles_as_its_options_alone`).
-- **The message of a refusal is safe to log, and the refusal is not always.** A message is exactly
-  the one stated, shows one character of the text at most, as an escape, quotes no text, and no
-  value of any length given as an option
-  (`test_refusals.py::test_the_message_of_a_character_shows_it_as_an_escape`,
+- **A refusal holds nothing of the text, and is safe to log.** A message is exactly the one stated:
+  the reason, the index and a length or a count, with no character of the text, quoted or named, and
+  no value of any length given as an option
+  (`test_refusals.py::test_the_message_of_a_character_states_the_index_and_holds_nothing_of_the_text`,
+  `::test_a_refusal_holds_nothing_of_the_text_on_every_path`, which holds every reason, every
+  constraint, every encoding, whole and ranged, to no run of three characters in a message, an
+  argument, a field, a cause, a context or a note,
   `::test_the_messages_of_each_other_kind_of_refusal_are_these`,
   `::test_the_message_of_a_constraint_is_as_stated_and_quotes_no_text`, and the messages of
   `test_options.py::test_options_that_admit_nothing_make_no_parser`). No attribute of a refusal
   holds the text, though its traceback does, as any exception's does
-  (`test_refusals.py::test_keeps_nothing_of_the_text`,
-  `::test_holds_the_text_by_its_traceback_alone`). A refusal pickles and copies whole, with what a
+  (`::test_holds_the_text_by_its_traceback_alone`). A refusal pickles and copies whole, with what a
   caller added (`::test_pickles_and_copies_whole`). An exception that does not pickle breaks the
   pool of the process that raises it.
 - **A refusal leaves no cycle for the collector**
@@ -291,10 +292,11 @@ These are this port's own choices, in Python's idiom.
 - The value is `bytes`, and the text a `str`. A `bytes` text is a `TypeError`, so the port reads no
   octets: it lacks the capability `octets`, 555 cases are skipped, and the 64 of a lone surrogate
   are run.
-- An index, `pos` and `endpos` count code points. The size of a text is the octets of its UTF-8:
-  `text.isascii()` says that it is its length, and any other text is counted a block of 65,536
-  characters at a time, with `surrogatepass`, so that a lone surrogate counts three. Two surrogates
-  in a row are two lone ones, in a `str`, and count six.
+- An index, `pos` and `endpos` count code points, and so does the size of a text, `endpos - pos`,
+  which is the host's own answer for a `str` and which ltr8-unicode-units' surface leaves to the
+  host. A lone surrogate counts one, and two in a row count two. This port calls no function of
+  ltr8-unicode-units and so does not depend on it. Whether a range is ASCII is asked by a search in
+  place, never by a copy.
 - An option is unset where it is `None`, and a 0 is a number.
 - The reasons and constraints are strings, `Reason` and `Constraint`, the suite's, and a constraint
   is its option's name in upper case.

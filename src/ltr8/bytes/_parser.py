@@ -112,11 +112,12 @@ class BytesParser:
     is immutable, so it may be shared between threads, and two of the same options are equal.
 
     Each option counts octets, from the size of the text and before any character of it is read:
-    the octets of its UTF-8, less the ``=`` that end it. ``max_length`` is 16 MiB where it and
-    ``length`` are not set, and 128 MiB, 134,217,728, is the most any option is. A ``length`` needs
-    no ``max_length``. The options are refused where one is below 0 or above 128 MiB, where
-    ``min_length`` is above ``max_length``, set or by default, and where ``length`` is outside them.
-    A ``max_length`` or a ``length`` of 0 admits the empty text alone.
+    its code points, a lone surrogate one, less the ``=`` that end it, at the bits of a character.
+    ``max_length`` is 16 MiB where it and ``length`` are not set, and 128 MiB, 134,217,728, is the
+    most any option is. A ``length`` needs no ``max_length``. The options are refused where one is
+    below 0 or above 128 MiB, where ``min_length`` is above ``max_length``, set or by default, and
+    where ``length`` is outside them. A ``max_length`` or a ``length`` of 0 admits the empty text
+    alone.
 
     Every read takes ``pos`` and ``endpos``, as ``parse_bytes`` does, and holds the part to the
     options alone.

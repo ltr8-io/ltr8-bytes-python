@@ -48,7 +48,7 @@ try:
 except BytesSyntaxError as error:
     error.reason  # 'CHARACTER'
     error.index  # 4
-    str(error)  # "the character at index 4, '\\n', is not of the base64 alphabet"
+    str(error)  # 'the character at index 4 is not of the base64 alphabet'
 ```
 
 Beside the read are one whose name begins `try_`, for a caller who wants no exception, and one that
@@ -139,10 +139,11 @@ of it is read. The limits are the library's own, and RFC 4648 sets none.
   with a `max_length` of as much. Options that admit nothing are a `ValueError`: one below 0 or
   above 128 MiB, a `min_length` above the `max_length` that is set or the default, and a `length`
   outside the two. A `max_length` or a `length` of 0 admits the empty text alone.
-- **The number is counted from the size of the text**: the octets of its UTF-8, a lone surrogate
-  three, less the `=` that end it, up to two in base64 and base64url and six in base32. For a text
-  of the encoding it is the number of octets read. For any other it decides alone whether the
-  options or the form refuse the text: `TW$=` counts two, so it is refused for its `$` where
+- **The number is counted from the size of the text**: its code points, a lone surrogate one and
+  each of two in a row one, whatever their octets of UTF-8, less the `=` that end it, up to two in
+  base64 and base64url and six in base32. For a text of
+  the encoding it is the number of octets read. For any other it decides alone whether the options
+  or the form refuse the text: `TW$=` counts two, so it is refused for its `$` where
   `length` is 2, and for its length where `length` is 3.
 - **The options are judged before the length of the text, and the length before any character.** A
   text that the options refuse is refused for that, whatever else is wrong with it.
@@ -170,9 +171,9 @@ ASCII text's size refuses it:
 
 - A text over the limit is refused after looking at the end of it, to find its padding, and nothing
   else. A text of 1 GiB is refused at once, with no memory.
-- A text beyond ASCII is counted a block of 65,536 characters at a time, so a text of any size holds
-  one block: 100 million characters take 90 ms and 0.2 MiB. A part that holds one character beyond
-  ASCII is refused at that, and is not copied to be asked.
+- A text beyond ASCII is sized by its length in code points, which `str` holds, so a text of any
+  size is sized at once and in no memory. A part that holds one character beyond ASCII is refused
+  at that, found in place, and is not copied to be asked.
 - A text that is refused for a character is first offered to the decoder, which holds the octets it
   had made, and then searched once for the character, at about 5 ns a character without a copy:
   base64 of 16 MiB is read in 28 ms on 3.11 and 5 ms on 3.15, and is refused at its last quantum in
@@ -222,10 +223,12 @@ ASCII text's size refuses it:
 - **A list of options admits what it holds**: an option is unset where it is `None`, and a 0 is a
   number. A `bool` is no number, and neither is a `float` that equals one: both are a `TypeError`.
   A parser holds plain `int`s of its own, and not the caller's objects.
-- **The message of a refusal, `str(error)`, can be logged whatever the text.** It shows one
-  character at most, as an escape, and a number. A `BytesSyntaxError` has no attribute that holds
-  the text, but its traceback does hold it, as any exception's does: a caller who keeps errors drops
-  that with `error.with_traceback(None)`.
+- **A refusal holds nothing of the text, and `str(error)` can be logged whatever the text.** The
+  message states the reason, the index, counted in the text passed, and a length or a count. No
+  message, attribute, cause or note holds a character of the text, quoted or named. A caller that
+  shows its text quotes it itself, with the `quote` of ltr8-unicode-units. The traceback of an error
+  that was caught does hold the frames that read the text, as any exception's does: a caller who
+  keeps errors drops that with `error.with_traceback(None)`.
 - **An argument of the wrong type is a `TypeError`**, also from a read whose name begins `try_`, and
   an encoding that is none of the four is a `ValueError`.
 

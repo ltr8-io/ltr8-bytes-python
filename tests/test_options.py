@@ -259,18 +259,19 @@ def test_the_options_are_judged_before_the_length_and_before_any_character(encod
     assert syntax.value.reason == "CHARACTER"
 
 
-def test_the_count_is_the_octets_of_utf8_less_the_padding() -> None:
+def test_the_count_is_the_code_points_less_the_padding() -> None:
     def counted(text: str, encoding: Any) -> int:
         with pytest.raises(BytesConstraintError) as caught:
             BytesParser(encoding, max_length=0).parse(text)
         return caught.value.count
 
-    # ``TW$=`` counts two, and ``\\U000000e9`` is two octets of UTF-8 and counts as two characters.
+    # ``TW$=`` counts two. A character counts one however many octets of UTF-8 it takes, and so does
+    # a lone surrogate.
     assert counted("TW$=", "base64") == 2
     assert counted("TW$=", "base64url") == 2
     assert counted("\U000000e9AAA", "base64") == 3
-    assert counted("\U0001f600AAA", "base64") == 5
-    assert counted("\ud800AAA", "base64") == 4
+    assert counted("\U0001f600AAA", "base64") == 3
+    assert counted("\ud800AAA", "base64") == 3
     # Two ``=`` at most are padding in base64, so the third is a character of the count.
     assert counted("AAA===", "base64") == 4 * 6 // 8
     assert counted("A=======", "base32") == (8 - 6) * 5 // 8
