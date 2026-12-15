@@ -140,21 +140,21 @@ def test_a_str_subclass_is_read_as_the_str_it_is_and_shows_nothing_of_its_own(
         assert "'X'" not in str(syntax.value)
 
 
-def test_the_character_of_a_message_is_the_one_of_the_text() -> None:
+def test_the_message_of_a_character_holds_the_index_and_none_of_the_text() -> None:
     with pytest.raises(BytesSyntaxError) as caught:
         parse_bytes(Odd("TW$u"), "base64")
-    assert str(caught.value) == "the character at index 2, '$', is not of the base64 alphabet"
+    assert str(caught.value) == "the character at index 2 is not of the base64 alphabet"
 
 
-def test_the_size_of_a_str_subclass_beyond_ascii_is_its_own_in_utf8() -> None:
+def test_the_size_of_a_str_subclass_beyond_ascii_is_its_own_in_code_points() -> None:
     # The size is of the text, whatever the subclass says its pieces are.
     odd = Odd("T\U0001f600AA")
     with pytest.raises(BytesConstraintError) as caught:
         BytesParser("base64", max_length=2).parse(odd)
-    assert caught.value.count == (1 + 4 + 2) * 6 // 8
+    assert caught.value.count == 4 * 6 // 8
     with pytest.raises(BytesConstraintError) as ranged:
         BytesParser("base64", max_length=2).parse(Odd("[T\U0001f600AA]"), 1, 5)
-    assert ranged.value.count == (1 + 4 + 2) * 6 // 8
+    assert ranged.value.count == 4 * 6 // 8
 
 
 @pytest.mark.parametrize(

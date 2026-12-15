@@ -30,13 +30,9 @@ def value_of(encoding: str, character: str) -> int | None:
     return None if place < 0 else place
 
 
-def utf8_size(text: str) -> int:
-    size = 0
-    for character in text:
-        code = ord(character)
-        size += 1 if code < 0x80 else 2 if code < 0x800 else 3 if code < 0x10000 else 4
-    # A lone surrogate is three, as are the others of 0x800 to 0xFFFF.
-    return size
+def code_points(text: str) -> int:
+    # A character at a time, a lone surrogate one and each of two in a row one.
+    return sum(1 for _ in text)
 
 
 def count_of(encoding: str, text: str) -> int:
@@ -45,7 +41,7 @@ def count_of(encoding: str, text: str) -> int:
         if text[len(text) - 1 - padding] != "=":
             break
         padding += 1
-    return (utf8_size(text) - padding) * BITS[encoding] // 8
+    return (code_points(text) - padding) * BITS[encoding] // 8
 
 
 def read(

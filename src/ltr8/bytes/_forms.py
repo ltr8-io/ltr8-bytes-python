@@ -31,6 +31,8 @@ FORMS: dict[str, Form] = {
     "base32": Form("base32", 8, 5, 6, re.compile("[^A-Z2-7]")),
     "base16": Form("base16", 2, 4, 0, re.compile("[^0-9A-Fa-f]")),
 }
+# A character beyond ASCII, a lone surrogate among them.
+_BEYOND_ASCII = re.compile("[^\\x00-\\x7f]")
 # The runs of ``=`` that end a text of base32: section 6 has a quantum for each.
 _BASE32_PADDING = frozenset({0, 1, 3, 4, 6})
 # The characters looked at in one step of a look for the end of a run of ``=``.
@@ -65,8 +67,17 @@ def whole_trailing_run(text: str, start: int, end: int) -> int:
     return run
 
 
+def is_ascii(text: str, start: int, end: int) -> bool:
+    """
+    Whether ``text[start:end]`` is ASCII. A text that is ASCII whole answers at once, and any other
+    is searched in place for a character beyond ASCII, which copies none of it.
+    """
+    # By ``str``'s own method: a subclass's override is not run.
+    return str.isascii(text) or _BEYOND_ASCII.search(text, start, end) is None
+
+
 def count_octets(form: Form, size: int, padding: int) -> int:
-    """The octets that ``size`` bytes of UTF-8 stand for, ``padding`` of them being ``=``."""
+    """The octets that ``size`` code points stand for, ``padding`` of them being ``=``."""
     return (size - padding) * form.bits // 8
 
 
@@ -98,11 +109,9 @@ def _character(text: str, start: int, end: int, form: Form) -> BytesSyntaxError 
 
 
 def _not_of_alphabet(text: str, index: int, form: Form) -> BytesSyntaxError:
+    # The message holds the index and the encoding, and nothing of the character that is there.
     return BytesSyntaxError(
-        f"the character at index {index}, {_char(text, index)!a}, is not of the {form.name} "
-        "alphabet",
-        "CHARACTER",
-        index,
+        f"the character at index {index} is not of the {form.name} alphabet", "CHARACTER", index
     )
 
 

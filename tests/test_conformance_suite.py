@@ -321,7 +321,7 @@ def test_asks_the_judgement_of_a_value_where_there_is_one() -> None:
     # encoding.
     assert len(JUDGED) > accepted
     assert accepted == 1_278
-    assert len(broken) == 354
+    assert len(broken) == 358
     assert len(JUDGED) - accepted == 155
 
 

@@ -6,8 +6,7 @@ from typing import NamedTuple
 
 from ._codec import decode
 from ._errors import BytesConstraintError, BytesSyntaxError, Constraint
-from ._forms import Form, count_octets, refusal, trailing_run
-from ._utf8_length import utf8_size
+from ._forms import Form, count_octets, is_ascii, refusal, trailing_run
 
 DEFAULT_MAX = 16 * 1024 * 1024
 UPPER_BOUND = 8 * DEFAULT_MAX
@@ -50,16 +49,16 @@ def span(text: str, pos: int, endpos: int) -> tuple[int, int]:
 def read(text: str, form: Form, options: Options, pos: int = 0, endpos: int = sys.maxsize) -> bytes:
     """The octets of the range of the text, or the refusal of it."""
     start, end = span(text, pos, endpos)
-    # What the options judge is the size of the text, before any character of it is read.
+    # What the options judge is the size of the text, its code points, before any character of it
+    # is read. A lone surrogate is one, as is each of two in a row.
     padding = trailing_run(text, start, end, form.max_padding)
-    size = utf8_size(text, start, end)
+    size = end - start
     count = count_octets(form, size, padding)
     broken = options.violation(count)
     if broken is not None:
         raise _constraint(broken, count, options)
-    # A range is ASCII exactly where its size in UTF-8 is its length: no copy is made to ask.
-    whole = (end - start) % form.quantum == 0
-    octets = decode(text, start, end, form, size == end - start) if whole else None
+    whole = size % form.quantum == 0
+    octets = decode(text, start, end, form, is_ascii(text, start, end)) if whole else None
     if octets is None:
         raise _syntax(text, start, end, form)
     return octets

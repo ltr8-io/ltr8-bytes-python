@@ -28,9 +28,11 @@ class BytesSyntaxError(BytesError):
     """
     Raised when a text is not of the encoding.
 
-    ``str(error)``, the message, is for reading and may be logged whatever the text: it shows one
-    character of it at most, as an escape. No attribute holds the text. The traceback of an error
-    that was caught does, as any exception's does: ``error.with_traceback(None)`` lets go of it.
+    ``str(error)``, the message, may be logged whatever the text: it states the reason, the index
+    and a length, and holds no character of the text. No attribute holds the text, and the error
+    has no cause or context. The traceback of an error that was caught does hold the frames that
+    read the text, as any exception's does: ``error.with_traceback(None)`` lets go of it. A caller
+    that shows its text quotes it itself, with ``ltr8.unicode_units.quote``.
 
     Attributes:
         reason: Why the text was refused. The options are judged first, then the length, then the

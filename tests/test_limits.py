@@ -307,37 +307,37 @@ def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() ->
     assert peak < 20_000, peak
 
 
-def test_a_text_beyond_ascii_is_counted_in_blocks_and_none_of_it_is_encoded_at_once() -> None:
+def test_a_text_beyond_ascii_is_sized_in_code_points_and_none_of_it_is_read_or_encoded() -> None:
     size = 16 * _BLOCK + 17
     text = "\U000000e9" * size
     parser = BytesParser("base16", max_length=5)
     with pytest.raises(BytesConstraintError) as caught:
         parser.parse(text)
-    # Two bytes a character, and a count that is the sum of the blocks.
-    assert caught.value.count == size
+    # A code point is one, whatever its octets of UTF-8, and nothing is summed in blocks.
+    assert caught.value.count == size * 4 // 8
     _, peak = _peak(lambda: _refusal_by(parser, text))
-    # A block of 65,536 characters is 128 KiB as a piece of the text and 128 KiB encoded. The text
-    # in one piece is 2 MiB and as much again encoded.
-    assert peak < 3 * _BLOCK * 2, peak
+    assert peak < 20_000, peak
 
 
-def test_a_huge_text_beyond_ascii_costs_a_block_of_memory_and_no_more() -> None:
-    text = "\U000000e9" * 60_000_000
-    reads: tuple[Callable[[], object], ...] = (
-        lambda: parse_bytes(text, "base64"),
-        lambda: BytesParser("base16", length=1).parse(text),
-    )
-    for read in reads:
-        tracemalloc.start()
-        try:
-            with pytest.raises(BytesConstraintError) as caught:
-                read()
-            peak = tracemalloc.get_traced_memory()[1]
-        finally:
-            tracemalloc.stop()
-        # Two octets a character, and a count that is the sum of the blocks.
-        assert caught.value.count in (60_000_000 * 2 * 6 // 8, 60_000_000 * 2 * 4 // 8)
-        assert peak < 1_000_000, peak
+def test_a_huge_text_beyond_ascii_costs_no_memory_and_is_counted_in_code_points() -> None:
+    for character in ("\U000000e9", "\U0001f600", "\ud800"):
+        text = character * 60_000_000
+        parser = BytesParser("base16", length=1)
+        reads: tuple[Callable[[str], object], ...] = (
+            lambda part: parse_bytes(part, "base64"),
+            parser.parse,
+        )
+        for read in reads:
+            tracemalloc.start()
+            try:
+                with pytest.raises(BytesConstraintError) as caught:
+                    read(text)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            # One a code point, and not the octets of UTF-8 it takes: 2, 4 or 3.
+            assert caught.value.count in (60_000_000 * 6 // 8, 60_000_000 * 4 // 8)
+            assert peak < 100_000, peak
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
