@@ -164,8 +164,8 @@ broken.
   `suite_reader.py` knows nothing of base encodings, so that another port can take it.
 - **The library agrees with a second reading** that shares no code with it: a walk of the text one
   character at a time, in quanta, with a register of bits, and a count of the code points by hand.
-  Over every short text of a small alphabet, with and without options, over random octets, their text
-  and the text damaged, and over random texts of every character (`test_differential.py`).
+  Over every short text of a small alphabet, with and without options, over random octets, their
+  text and the text damaged, and over random texts of every character (`test_differential.py`).
 - **The options are judged first, from the size of the text and before any character**, then the
   length of the text in code points, then the characters
   (`test_options.py::test_the_options_are_judged_before_the_length_and_before_any_character`). The
@@ -190,8 +190,8 @@ broken.
   is sized by its code points, which is its length, and none of it is read or encoded for that
   (`::test_a_text_beyond_ascii_is_sized_in_code_points_and_none_of_it_is_read_or_encoded`,
   `::test_a_huge_text_beyond_ascii_costs_no_memory_and_is_counted_in_code_points`), and a text
-  refused for a character holds the octets the decoder had made when it refused, up to 1.0 times the octets for
-  base64 and base16, 1.13 for base64url and 1.19 for base32
+  refused for a character holds the octets the decoder had made when it refused, up to 1.0 times
+  the octets for base64 and base16, 1.13 for base64url and 1.19 for base32
   (`::test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_would_have_held`),
   and is searched once for the character
   (`::test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it`). A part with a
