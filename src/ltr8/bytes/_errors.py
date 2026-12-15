@@ -28,23 +28,25 @@ class BytesSyntaxError(BytesError):
     """
     Raised when a text is not of the encoding.
 
-    ``str(error)``, the message, may be logged whatever the text: it states the reason, the index
-    and a length, and holds no character of the text. No attribute holds the text, and the error
-    has no cause or context. The traceback of an error that was caught does hold the frames that
-    read the text, as any exception's does: ``error.with_traceback(None)`` lets go of it. A caller
-    that shows its text quotes it itself, with ``ltr8.unicode_units.quote``.
+    ``str(error)``, the message, may be logged whatever the text: it states the reason, and an
+    index or a length, and holds no character of the text. No attribute holds the text, and the
+    error has no cause or context. The traceback of an error that was caught does hold the frames
+    that read the text, as any exception's does: ``error.with_traceback(None)`` lets go of it. A
+    caller that shows its text quotes it itself, with ``ltr8.unicode_units.quote``.
 
     Attributes:
         reason: Why the text was refused. The options are judged first, then the length, then the
             characters.
 
             - ``'LENGTH'``: the text is not a whole number of the encoding's quanta, 4 characters
-              in base64 and base64url, 8 in base32 and 2 in base16.
+              in base64 and base64url, 8 in base32 and 2 in base16. The message states the length
+              of the text, which is its code points.
             - ``'CHARACTER'``: the character at ``index`` is not of the alphabet, where one of it
-              belongs.
-            - ``'PADDING'``: the ``=`` at ``index`` cannot end the text where it stands.
+              belongs. The message states the index.
+            - ``'PADDING'``: the ``=`` at ``index`` cannot end the text where it stands, or, in
+              base32, the run of ``=`` that ends it has no quantum. The message states the index.
             - ``'TRAILING'``: the character at ``index`` follows the padding of base64 or
-              base64url.
+              base64url. The message states the index.
         index: Where, as an index of code points into the text passed, and not into the part that
             ``pos`` and ``endpos`` gave. ``None`` for ``'LENGTH'``.
     """
