@@ -193,7 +193,9 @@ ASCII text's size refuses it:
   index. So `éAAA` is refused for its first character and not for its length.
 - **The reasons are four**: `LENGTH`, `CHARACTER`, `PADDING` and `TRAILING`. A constraint is the
   name of its option in upper case: `MIN_LENGTH`, `MAX_LENGTH` or `LENGTH`. The reason, the index
-  and the constraint are the same in every port, and a message is this port's own.
+  and the constraint are the same in every port, and a message is this port's own. A minor version
+  may add an encoding, a reason or a constraint; a caller that matches every one keeps a default
+  arm.
 - **Base64 and base64url are judged from the left.** A `=` that begins a quantum, follows its first
   character, or follows its second without a second `=`, is `PADDING` at that `=`. A character after
   the padding is `TRAILING` at the first of them. Base32 is judged for the run of `=` that ends it,
