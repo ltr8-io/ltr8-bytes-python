@@ -94,8 +94,8 @@ Everything is in `ltr8.bytes`. The value is `bytes`, and the text a `str`.
 | What it was made of                                    | `parser.encoding`, `parser.length`, `parser.min_length`, `parser.max_length` |
 | The option that this many octets break, if any         | `parser.violation(octets)`, a `Constraint` or `None`          |
 | A text that is not of the encoding                     | `BytesSyntaxError`: `reason`, `index`                         |
-| Octets of a number that the options refuse             | `BytesConstraintError`: `constraint`, `count`, `bound`         |
-| Either of them                                         | `BytesParserError`, a `ValueError`                                  |
+| Octets of a number that the options refuse             | `BytesConstraintError`: `constraint`, `count`, `bound`        |
+| Either of them                                         | `BytesParserError`, a `ValueError`                            |
 | The types of those names, to annotate with             | `Reason`, `Constraint`                                        |
 
 A parser is immutable, hashable and equal to another of the same options, and it pickles. Make one,
