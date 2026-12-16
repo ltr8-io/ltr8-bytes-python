@@ -75,10 +75,12 @@ def _syntax(text: str, start: int, end: int, form: Form) -> BytesSyntaxError:
 
 def _constraint(broken: Constraint, count: int, options: Options) -> BytesConstraintError:
     if broken == "MIN_LENGTH":
-        message = f"the text holds {count} octets, fewer than min_length {options.min_length}"
+        bound = options.min_length
+        message = f"the text holds {count} octets, fewer than min_length {bound}"
     elif broken == "MAX_LENGTH":
-        limit = DEFAULT_MAX if options.max_length is None else options.max_length
-        message = f"the text holds {count} octets, more than max_length {limit}"
+        bound = DEFAULT_MAX if options.max_length is None else options.max_length
+        message = f"the text holds {count} octets, more than max_length {bound}"
     else:
-        message = f"the text holds {count} octets, and length is {options.length}"
-    return BytesConstraintError(message, broken, count)
+        bound = options.length
+        message = f"the text holds {count} octets, and length is {bound}"
+    return BytesConstraintError(message, broken, count, bound)

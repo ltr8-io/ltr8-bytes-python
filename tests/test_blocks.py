@@ -10,8 +10,8 @@ import pytest
 
 from ltr8.bytes import (
     BytesConstraintError,
-    BytesError,
     BytesParser,
+    BytesParserError,
     BytesSyntaxError,
     parse_bytes,
     try_parse_bytes,
@@ -130,7 +130,7 @@ def test_a_str_subclass_is_read_as_the_str_it_is_and_shows_nothing_of_its_own(
     odd = Odd(text)
     assert _answer(odd, encoding) == stated
     assert _answer(odd, encoding, 0, 1_000_000) == stated
-    with pytest.raises(BytesError) as caught:
+    with pytest.raises(BytesParserError) as caught:
         BytesParser(encoding, length=100).parse(odd)
     assert "Odd" not in str(caught.value)
     if stated[0] == "syntax" and stated[1] == "CHARACTER":

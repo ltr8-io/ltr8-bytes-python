@@ -22,8 +22,8 @@ def test_publishes_these_names() -> None:
         "BYTES_ENCODINGS",
         "BytesConstraintError",
         "BytesEncoding",
-        "BytesError",
         "BytesParser",
+        "BytesParserError",
         "BytesSyntaxError",
         "Constraint",
         "Reason",
@@ -51,9 +51,10 @@ def test_publishes_these_members() -> None:
     assert inspect.get_annotations(library.BytesConstraintError) == {
         "constraint": library.Constraint,
         "count": int,
+        "bound": int | None,
     }
-    assert _public(library.BytesError) == ["add_note", "args", "with_traceback"]
-    assert library.BytesSyntaxError.__mro__[1] is library.BytesError
+    assert _public(library.BytesParserError) == ["add_note", "args", "with_traceback"]
+    assert library.BytesSyntaxError.__mro__[1] is library.BytesParserError
 
 
 def test_every_option_is_by_keyword_and_the_encoding_by_place() -> None:

@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ltr8.bytes import (
     BYTES_ENCODINGS,
     BytesEncoding,
-    BytesError,
     BytesParser,
+    BytesParserError,
     BytesSyntaxError,
     bytes_text,
     parse_bytes,
@@ -58,7 +58,7 @@ def best_of_three(run: Callable[[], object]) -> float:
     for _ in range(3):
         gc.collect()
         started = time.perf_counter()
-        with contextlib.suppress(BytesError):
+        with contextlib.suppress(BytesParserError):
             run()
         best = min(best, time.perf_counter() - started)
     return best
@@ -68,7 +68,7 @@ def peak(run: Callable[[], object]) -> int:
     gc.collect()
     tracemalloc.start()
     try:
-        with contextlib.suppress(BytesError):
+        with contextlib.suppress(BytesParserError):
             run()
         return tracemalloc.get_traced_memory()[1]
     finally:

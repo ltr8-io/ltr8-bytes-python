@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any, final, get_args
 
 from ._codec import encode
-from ._errors import BytesEncoding, BytesError, Constraint, Octets
+from ._errors import BytesEncoding, BytesParserError, Constraint, Octets
 from ._forms import FORMS, Form
 from ._read import DEFAULT_MAX, UPPER_BOUND, Options, read
 
@@ -60,7 +60,7 @@ def try_parse_bytes(
     """
     try:
         return read(text, _form(encoding), _NONE, pos, endpos)
-    except BytesError:
+    except BytesParserError:
         return None
 
 
@@ -205,7 +205,7 @@ class BytesParser:
         """As ``parse``, with None in place of either refusal. A wrong type still raises."""
         try:
             return read(text, self._form, self._options, pos, endpos)
-        except BytesError:
+        except BytesParserError:
             return None
 
     def is_valid(self, text: str, /, pos: int = 0, endpos: int = sys.maxsize) -> bool:
