@@ -8,8 +8,8 @@ import pytest
 
 from ltr8.bytes import (
     BytesConstraintError,
-    BytesError,
     BytesParser,
+    BytesParserError,
     BytesSyntaxError,
     parse_bytes,
 )
@@ -119,15 +119,29 @@ def test_the_message_of_a_constraint_is_as_stated_and_quotes_no_text() -> None:
     with pytest.raises(BytesConstraintError) as caught:
         parse_bytes("A" * 22_369_624, "base64")
     assert str(caught.value) == "the text holds 16777218 octets, more than max_length 16777216"
-    assert caught.value.args == (str(caught.value), "MAX_LENGTH", 16_777_218)
+    assert caught.value.args == (str(caught.value), "MAX_LENGTH", 16_777_218, 16_777_216)
+    assert caught.value.bound == 16_777_216
+
+
+def test_a_constraint_carries_the_bound_it_was_held_to() -> None:
+    cases = [
+        (BytesParser("base16", min_length=5), "AABB", "MIN_LENGTH", 5),
+        (BytesParser("base16", max_length=1), "AABB", "MAX_LENGTH", 1),
+        (BytesParser("base16", length=3), "AABB", "LENGTH", 3),
+    ]
+    for parser, text, constraint, bound in cases:
+        with pytest.raises(BytesConstraintError) as caught:
+            parser.parse(text)
+        assert (caught.value.constraint, caught.value.bound) == (constraint, bound)
+        assert caught.value.count == 2
 
 
 def test_a_refusal_is_a_bytes_error_and_a_value_error() -> None:
     for error in (_syntax("A", "base64"), BytesConstraintError("m", "LENGTH", 1)):
-        assert isinstance(error, BytesError)
+        assert isinstance(error, BytesParserError)
         assert isinstance(error, ValueError)
-    assert BytesSyntaxError.__mro__[1:3] == (BytesError, ValueError)
-    assert BytesConstraintError.__mro__[1:3] == (BytesError, ValueError)
+    assert BytesSyntaxError.__mro__[1:3] == (BytesParserError, ValueError)
+    assert BytesConstraintError.__mro__[1:3] == (BytesParserError, ValueError)
 
 
 def test_a_refusal_for_length_has_no_index_and_the_others_have_one() -> None:
@@ -151,7 +165,7 @@ KEYS = {
 FAULTS = ("$", "\u00e9", "\U0001f600", "\ud800")
 
 
-def _holds_nothing(error: BytesError, text: str) -> None:
+def _holds_nothing(error: BytesParserError, text: str) -> None:
     """No message, field, argument, cause, context or note holds a run of three characters."""
     shown = [repr(error), str(error), repr(error.args), repr(vars(error))]
     assert error.__cause__ is None
@@ -166,9 +180,9 @@ def _holds_nothing(error: BytesError, text: str) -> None:
             assert not any(character in one for one in shown)
 
 
-def _refusals(encoding: Any, key: str) -> list[tuple[BytesError, str]]:
+def _refusals(encoding: Any, key: str) -> list[tuple[BytesParserError, str]]:
     """Every kind of refusal that a text of the key can have, each with its text."""
-    found: list[tuple[BytesError, str]] = []
+    found: list[tuple[BytesParserError, str]] = []
     texts = [key + "A", key[:-1], key + "=", key + "=A"]
     texts += [key[:3] + fault + key[4:] for fault in FAULTS]
     texts += [key + fault + key for fault in FAULTS]
@@ -186,7 +200,7 @@ def _refusals(encoding: Any, key: str) -> list[tuple[BytesError, str]]:
         ):
             try:
                 parser.parse(text)
-            except BytesError as error:
+            except BytesParserError as error:
                 found.append((error, text))
     return found
 
@@ -223,7 +237,7 @@ def test_holds_the_text_by_its_traceback_alone() -> None:
 
 
 def test_pickles_and_copies_whole() -> None:
-    errors: list[BytesError] = [
+    errors: list[BytesParserError] = [
         _syntax("AAA$", "base64"),
         _syntax("AAA", "base32"),
         BytesConstraintError("the message", "MIN_LENGTH", 7),

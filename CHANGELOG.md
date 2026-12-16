@@ -5,6 +5,14 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+- Changed: the base of every refusal is `BytesParserError`, a `ValueError`, named after the parser
+  that raises it, and no longer `BytesError`. It is a `BytesSyntaxError` or a
+  `BytesConstraintError`, and no other; a later version may add a kind, so a caller keeps a default
+  arm. The conformance suite is pinned to hub commit `1cd85b7`
+  ([ltr8-io/ltr8-bytes#44](https://github.com/ltr8-io/ltr8-bytes/issues/44)).
+- Added: a `BytesConstraintError` carries `bound`, the figure the number of octets was held to: the
+  `min_length`, the `max_length` or the `length`, and the default maximum where none is set. It is
+  the bound and nothing of the text. `count` stays.
 - Added: the library. `parse_bytes` reads a text of base64, base64url, base32 or base16 strictly,
   as RFC 4648 writes them, to `bytes`, and refuses any other text with a `BytesSyntaxError` that
   gives its reason and its index. `try_parse_bytes` and `is_valid_bytes` answer without an

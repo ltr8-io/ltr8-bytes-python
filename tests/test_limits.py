@@ -14,8 +14,8 @@ import pytest
 from ltr8.bytes import (
     BYTES_ENCODINGS,
     BytesConstraintError,
-    BytesError,
     BytesParser,
+    BytesParserError,
     BytesSyntaxError,
     bytes_text,
     is_valid_bytes,
@@ -201,12 +201,12 @@ def test_a_part_beyond_ascii_that_is_refused_is_not_copied_to_be_asked_if_it_is_
 
 
 def _refusal_by(parser: BytesParser, text: str) -> None:
-    with contextlib.suppress(BytesError):
+    with contextlib.suppress(BytesParserError):
         parser.parse(text)
 
 
 def _refusal(text: str, encoding: Any, *part: int) -> None:
-    with contextlib.suppress(BytesError):
+    with contextlib.suppress(BytesParserError):
         parse_bytes(text, encoding, *part)
 
 
@@ -237,7 +237,7 @@ def test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it(
         BytesParser(encoding).parse,
         BytesParser(encoding, min_length=DEFAULT + 2, max_length=DEFAULT + 2).try_parse,
     ):
-        with contextlib.suppress(BytesError):
+        with contextlib.suppress(BytesParserError):
             read(text)
     assert spy.searches == 0
     # The spy does see a scan: a text within the limit that has a character of no alphabet is given

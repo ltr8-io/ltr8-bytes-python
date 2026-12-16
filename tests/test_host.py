@@ -10,7 +10,7 @@ import gc
 
 import pytest
 
-from ltr8.bytes import BytesError, BytesParser, BytesSyntaxError, parse_bytes, try_parse_bytes
+from ltr8.bytes import BytesParser, BytesParserError, BytesSyntaxError, parse_bytes, try_parse_bytes
 
 
 def _refused(text: str, encoding: str) -> tuple[str, int | None]:
@@ -89,11 +89,11 @@ def test_a_refusal_leaves_no_cycle_for_the_collector() -> None:
     try:
         for _ in range(500):
             for read in (parse_bytes, try_parse_bytes):
-                with contextlib.suppress(BytesError):
+                with contextlib.suppress(BytesParserError):
                     read("AAA$", "base64")
                     read("A", "base32")
             BytesParser("base16", length=1).try_parse("AAAA")
-            with contextlib.suppress(BytesError):
+            with contextlib.suppress(BytesParserError):
                 BytesParser("base16", length=1).parse("AAAA")
         assert gc.collect() == 0
     finally:

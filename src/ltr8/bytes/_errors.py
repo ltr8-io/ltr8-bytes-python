@@ -17,14 +17,14 @@ else:
     Octets = bytes | bytearray | memoryview
 
 
-class BytesError(ValueError):
+class BytesParserError(ValueError):
     """
     Raised by every read when it refuses. It is always a ``BytesSyntaxError`` or a
     ``BytesConstraintError``.
     """
 
 
-class BytesSyntaxError(BytesError):
+class BytesSyntaxError(BytesParserError):
     """
     Raised when a text is not of the encoding.
 
@@ -64,7 +64,7 @@ class BytesSyntaxError(BytesError):
         return str(self.args[0])
 
 
-class BytesConstraintError(BytesError):
+class BytesConstraintError(BytesParserError):
     """
     Raised when the octets that a text's size says it holds are a number that the options of a
     parser, or the default maximum, do not admit. It has no index: the text may be malformed as
@@ -76,15 +76,22 @@ class BytesConstraintError(BytesError):
             16 MiB, where no option is set.
         count: The number of octets counted from the size of the text, which is the number of
             octets read where the text is of the encoding.
+        bound: The figure the number of octets was held to, an ``int``: the ``min_length``, the
+            ``max_length`` or the ``length``, as ``constraint`` says, and for the default maximum
+            the default. It is the bound and nothing of the text.
     """
 
     constraint: Constraint
     count: int
+    bound: int | None
 
-    def __init__(self, message: str, constraint: Constraint, count: int) -> None:
-        super().__init__(message, constraint, count)
+    def __init__(
+        self, message: str, constraint: Constraint, count: int, bound: int | None = None
+    ) -> None:
+        super().__init__(message, constraint, count, bound)
         self.constraint = constraint
         self.count = count
+        self.bound = bound
 
     def __str__(self) -> str:
         return str(self.args[0])
