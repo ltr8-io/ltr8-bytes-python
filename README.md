@@ -21,8 +21,8 @@ the project's conformance suite.
 - No dependencies: the library imports nothing outside the standard library.
 - Typed: the package carries `py.typed`, and its own types pass `mypy --strict`.
 
-Nothing is released yet, so there is no package to install. It is imported as `ltr8.bytes`, and
-`ltr8` is a namespace package that other ltr8 libraries share.
+Install it with `pip install ltr8-bytes`. It is imported as `ltr8.bytes`, and `ltr8` is a namespace
+package that other ltr8 libraries share.
 
 ## A first look
 
@@ -293,4 +293,4 @@ it.
 
 Copyright (c) 2026, [Litterat Pty Ltd](https://litterat.io).
 
-Apache License 2.0; see [LICENSE](LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/ltr8-io/ltr8-bytes-python/blob/main/LICENSE).
