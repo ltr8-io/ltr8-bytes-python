@@ -52,6 +52,9 @@ What it must change:
   was not given.
 - `min_length` answers 0 where it was not given, and not `None`.
 - A read of octets, a `TypeError` in 1.0.0, is read.
+- A write of a subclass of `bytes` or `bytearray` writes the octets it holds, through the buffer of
+  the built-in type. `bytes_text` called the subclass's `hex` for base16, and wrote what it
+  answered.
 - Installing it installs a runtime dependency, of the family, where 1.0.0 had none:
   `ltr8-unicode-units` 1.x. Its `code_point_length` counts the characters of octets beyond ASCII,
   as UTF-8 decodes them, each maximal subpart one, in place; `len()` counts their octets, and a

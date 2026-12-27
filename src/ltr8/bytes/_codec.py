@@ -12,7 +12,6 @@ import binascii
 from collections.abc import Callable
 from typing import Final
 
-from ._errors import Octets
 from ._forms import Form, trailing_run
 
 _ALPHABET_32: Final = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -124,20 +123,22 @@ _DECODERS: Final[dict[str, Callable[[str], bytes | None]]] = {
 }
 
 
-def encode(octets: Octets, form: Form) -> str:
-    """The text of the octets, padded: base32 in upper case and base16 in lower."""
+def encode(view: memoryview, form: Form) -> str:
+    """
+    The text of the octets of a view of bytes in a row, padded: base32 in upper case and base16 in
+    lower. The view is read as the buffer it is, so nothing of a caller's subclass is called.
+    """
     if form.name == "base16":
-        return octets.hex()
+        return view.hex()
     if form.name == "base32":
         # In blocks of whole quanta, which the standard library's writer holds a small object for
         # each quantum of: a block at a time, a text of any size holds the text once, and its join.
-        view = memoryview(octets)
         step = 5 * _WRITE_QUANTA
         return "".join(
             base64.b32encode(view[block : block + step]).decode("ascii")
-            for block in range(0, len(view), step)
+            for block in range(0, view.nbytes, step)
         )
-    data = binascii.b2a_base64(octets, newline=False)
+    data = binascii.b2a_base64(view, newline=False)
     if form.name == "base64url":
         data = data.translate(_STANDARD_TO_URL)
     return data.decode("ascii")

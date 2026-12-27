@@ -3,7 +3,7 @@
 import sys
 from collections.abc import Callable
 from functools import partial
-from typing import Any, ClassVar, Protocol, TypeVar, final, get_args
+from typing import Any, ClassVar, Protocol, TypeGuard, TypeVar, cast, final, get_args
 
 from ltr8.unicode_units import code_point_length
 
@@ -26,10 +26,24 @@ _ENCODINGS: tuple[BytesEncoding, ...] = get_args(BytesEncoding)
 _OCTETS = "the octets must be bytes, a bytearray or a memoryview, not {}"
 
 
+def _is_str(text: object) -> TypeGuard[str]:
+    """
+    Whether ``text`` is a ``str``, of a subclass or not, by its type: ``isinstance`` asks an
+    object's ``__class__`` where its type fails, which a subclass of octets may answer itself.
+    """
+    return issubclass(type(text), str)
+
+
+def _is_octets(text: object) -> TypeGuard[Octets]:
+    """Whether ``text`` is ``bytes``, a ``bytearray`` or a ``memoryview``, by its type."""
+    return issubclass(type(text), bytes | bytearray | memoryview)
+
+
 def _form(encoding: object) -> Form:
-    if not isinstance(encoding, str):
+    if not _is_str(encoding):
         raise TypeError(f"the encoding must be a str, not {type(encoding).__name__}")
-    # By ``str``'s own hash and equality, which a subclass cannot override.
+    # A plain ``str``, made before it is looked up: by ``str``'s own hash and equality, so that no
+    # ``__eq__`` or ``__hash__`` of a subclass is called.
     form = FORMS.get(str.__str__(encoding))
     if form is None:
         # What is wrong is not quoted, since it may be of any length.
@@ -40,12 +54,13 @@ def _form(encoding: object) -> Form:
 def _whole(name: str, given: object) -> int | None:
     if given is None:
         return None
-    # A bool is an int in Python, and no number of octets.
-    if not isinstance(given, int) or isinstance(given, bool):
-        raise TypeError(f"{name} must be an int, not {type(given).__name__}")
+    # A bool is an int in Python, and no number of octets. Of the type, as ``_is_str`` says.
+    kind = type(given)
+    if not issubclass(kind, int) or issubclass(kind, bool):
+        raise TypeError(f"{name} must be an int, not {kind.__name__}")
     # A plain int, made before it is compared: an ``int`` subclass may compare as it likes, and an
     # ``IntEnum`` would otherwise be shown and pickled as itself.
-    whole = int.__index__(given)
+    whole = int.__index__(given)  # type: ignore[arg-type]
     if whole < 0:
         raise ValueError(f"{name} is below 0")
     if whole > UPPER_BOUND:
@@ -59,13 +74,40 @@ def _refusal(name: str, given: object, methods: tuple[str, ...]) -> None:
             raise TypeError(f"{name} has no method {method}, which a refusal answers")
 
 
+# What ``memoryview`` asks of a buffer, ``inspect.BufferFlags.FULL_RO``: its format, its shape and
+# its strides, read only.
+_FULL_RO = 0x11C
+# The buffers of the built-in types, from Python 3.12, where a class may give one of its own by
+# ``__buffer__``, which ``memoryview`` and every reader of a buffer would then call. Before it no
+# class of Python's can, and ``memoryview`` reads the built-in's.
+_BYTES_BUFFER: Callable[[bytes, int], memoryview] | None = getattr(bytes, "__buffer__", None)
+_BYTEARRAY_BUFFER: Callable[[bytearray, int], memoryview] | None = getattr(
+    bytearray, "__buffer__", None
+)
+
+
+def _buffer(octets: Octets) -> memoryview:
+    """
+    A view of the octets, taken by the buffer of the built-in type they are and never through a
+    subclass's methods. A ``memoryview`` has no subclass.
+    """
+    kind = type(octets)
+    if kind is bytes or kind is bytearray or kind is memoryview or _BYTES_BUFFER is None:
+        return memoryview(octets)
+    if issubclass(kind, bytes):
+        return _BYTES_BUFFER(octets, _FULL_RO)  # type: ignore[arg-type]
+    if _BYTEARRAY_BUFFER is None:
+        raise AssertionError("bytearray has a buffer where bytes has one")
+    return _BYTEARRAY_BUFFER(octets, _FULL_RO)  # type: ignore[arg-type]
+
+
 def _byte_view(octets: Octets) -> memoryview:
     """
     The octets of a text as one view of bytes, which the caller releases, so that a ``bytearray``
     can be resized after a read, a refused one among them. Made with no ``with``, so that a quiet
     read raises nothing, not even a generator's end.
     """
-    whole = memoryview(octets)
+    whole = _buffer(octets)
     if not whole.c_contiguous:
         whole.release()
         raise TypeError("the octets must be one run of bytes")
@@ -79,19 +121,20 @@ def _byte_view(octets: Octets) -> memoryview:
     return view
 
 
-def _written(octets: object) -> Octets:
-    """The octets to write, of any layout of a ``memoryview`` read as the bytes it holds."""
-    if isinstance(octets, memoryview):
-        if octets.format != "B" or octets.ndim != 1 or not octets.contiguous:
-            return memoryview(octets.tobytes())
-        return octets
-    if not isinstance(octets, bytes | bytearray):
+def _written(octets: object) -> memoryview:
+    """
+    The octets to write as one view of bytes, which the caller releases: of a ``memoryview`` of any
+    layout the bytes it holds, and of ``bytes`` or a ``bytearray`` the buffer of the built-in, so
+    that a subclass's ``__len__``, ``hex`` or ``__buffer__`` is never what is counted or written.
+    """
+    if not _is_octets(octets):
         raise TypeError(_OCTETS.format(type(octets).__name__))
-    return octets
-
-
-def _count(octets: Octets) -> int:
-    return octets.nbytes if isinstance(octets, memoryview) else len(octets)
+    whole = _buffer(octets)
+    if whole.format == "B" and whole.ndim == 1 and whole.c_contiguous:
+        return whole
+    view = memoryview(whole.tobytes())
+    whole.release()
+    return view
 
 
 def _part(text: str, start: int, end: int) -> str:
@@ -264,7 +307,8 @@ class BytesFormat:
                 raise ValueError("length is below min_length")
             if options.max_length is not None and options.length > options.max_length:
                 raise ValueError("length is above max_length")
-        if not isinstance(allow_missing_padding, bool):
+        # Of the type, as ``_is_str`` says: no class is a subclass of ``bool``.
+        if type(allow_missing_padding) is not bool:
             raise TypeError(
                 f"allow_missing_padding must be a bool, not {type(allow_missing_padding).__name__}"
             )
@@ -400,18 +444,24 @@ class BytesFormat:
                 ``BytesConstraintError``, where the options refuse the number of octets.
             TypeError: if the octets are not ``bytes``, a ``bytearray`` or a ``memoryview``.
         """
-        written = _written(octets)
-        fault = self._options.fault(_count(written))
-        if fault is not None:
-            raise self._write_refusal.length(self, fault.constraint, fault.number, fault.bound)
-        return encode(written, self._form)
+        view = _written(octets)
+        try:
+            fault = self._options.fault(view.nbytes)
+            if fault is None:
+                return encode(view, self._form)
+        finally:
+            view.release()
+        raise self._write_refusal.length(self, fault.constraint, fault.number, fault.bound)
 
     def is_writable(self, octets: Octets, /) -> bool:
         """
         Whether ``write`` writes the octets: true exactly where the options admit their
         number. It makes no text. A wrong type raises.
         """
-        return self._options.fault(_count(_written(octets))) is None
+        view = _written(octets)
+        count = view.nbytes
+        view.release()
+        return self._options.fault(count) is None
 
     def write_value(self, octets: Octets, /) -> str:
         """
@@ -439,7 +489,7 @@ class BytesFormat:
                 handed the constraint, the count and the bound and no text.
             TypeError: if the text is no ``str``.
         """
-        if not isinstance(text, str):
+        if not _is_str(text):
             raise TypeError(f"the text must be a str, not {type(text).__name__}")
         size = str.__len__(text)
         found = read(text, 0, size, self._form, self._options, self._missing, False)
@@ -454,7 +504,7 @@ class BytesFormat:
 
     def is_writable_str(self, text: str, /) -> bool:
         """Whether ``write_str`` writes the text: what ``is_valid`` answers of a ``str``."""
-        if not isinstance(text, str):
+        if not _is_str(text):
             raise TypeError(f"the text must be a str, not {type(text).__name__}")
         return self.is_valid(text)
 
@@ -463,11 +513,11 @@ class BytesFormat:
     def _judge(
         self, text: str | Octets, pos: int, endpos: int, quiet: bool
     ) -> tuple[bytes | Fault, int, int]:
-        if isinstance(text, str):
+        if _is_str(text):
             start, end = clamp(str.__len__(text), pos, endpos)
             found = read(text, start, end, self._form, self._options, self._missing, quiet)
             return found, start, end
-        if not isinstance(text, bytes | bytearray | memoryview):
+        if not _is_octets(text):
             raise TypeError(
                 "the text must be a str, bytes, a bytearray or a memoryview, not "
                 + type(text).__name__
@@ -482,6 +532,10 @@ class BytesFormat:
 
     def _refused(self, text: str | Octets, start: int, end: int, fault: Fault) -> Exception:
         if isinstance(fault, SyntaxFault):
+            if self._read_refusal is _READ:
+                # The library's own words a length with the characters the read counted, so that
+                # octets are not decoded a second time to count them.
+                return syntax_error(self, fault.reason, fault.place, fault.size)
             return self._read_refusal.syntax(text, start, end, self, fault.reason, fault.place)
         if isinstance(fault, LengthFault):
             return self._read_refusal.length(
@@ -547,9 +601,9 @@ def _valued(value: Callable[[bytes], T], octets: bytes) -> T:
 
 
 def _as_given(text: str | Octets, start: int, end: int) -> str:
-    if isinstance(text, str):
+    if _is_str(text):
         return _part(text, start, end)
-    view = _byte_view(text)
+    view = _byte_view(cast(Octets, text))
     try:
         return str(view[start:end], "ascii")
     finally:
@@ -571,8 +625,18 @@ class _LibraryReadRefusal:
         index: int | None,
         /,
     ) -> Exception:
-        # The message of a length states it, in the characters the read counted.
-        size = code_point_length(text, pos, endpos) if reason == "LENGTH" else 0
+        # The message of a length states it, in the characters the read counted: of a ``str`` the
+        # range's code points, and of octets the characters UTF-8 decodes them to, read through the
+        # built-in's buffer.
+        if reason != "LENGTH":
+            return syntax_error(fmt, reason, index, 0)
+        if _is_str(text):
+            return syntax_error(fmt, reason, index, endpos - pos)
+        view = _byte_view(cast(Octets, text))
+        try:
+            size = code_point_length(view, pos, endpos)
+        finally:
+            view.release()
         return syntax_error(fmt, reason, index, size)
 
     def length(  # noqa: PLR0913, PLR0917 -- as the protocol takes them

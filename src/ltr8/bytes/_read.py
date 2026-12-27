@@ -99,7 +99,7 @@ def read(  # noqa: PLR0913, PLR0917 -- the range, the form, the options, and how
     if fault is not None:
         return fault
     if not is_whole(form, size, padding > 0, missing):
-        return SyntaxFault("LENGTH", None)
+        return SyntaxFault("LENGTH", None, size)
     ascii_only = is_ascii(text, start, end)
     if quiet:
         return _quiet(text, start, end, form, missing) if ascii_only else REFUSED
@@ -147,7 +147,7 @@ def read_octets(  # noqa: PLR0911, PLR0913, PLR0917 -- the range, the form, the 
     if fault is not None:
         return fault
     if not is_whole(form, size, padding > 0, missing):
-        return SyntaxFault("LENGTH", None)
+        return SyntaxFault("LENGTH", None, size)
     # Each octet a character of its own, so that an index of the text is an index of the octets.
     text = str(view[start:end], "latin-1")
     if quiet:

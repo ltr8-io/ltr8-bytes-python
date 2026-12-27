@@ -296,6 +296,18 @@ broken.
 - **A `str` subclass is read as the `str` it is.** Its `__getitem__`, `__len__`, `isascii` and
   `__repr__` are not run, and a message shows the character of the text
   (`test_blocks.py::test_a_str_subclass_is_read_as_the_str_it_is_and_shows_nothing_of_its_own`).
+- **Octets are read, counted and written through the buffer of the built-in type**, never through
+  a subclass's methods: one view of bytes is taken first, through `bytes.__buffer__` or
+  `bytearray.__buffer__` where the octets are of a subclass, since from Python 3.12 `memoryview`
+  calls a subclass's own `__buffer__`. A write counts that view by `nbytes` and writes from it, so a
+  subclass's `__len__` or `hex` bounds and writes nothing. A `str` or octets is told by
+  `issubclass(type(x), ...)`, since `isinstance` asks `__class__`, and the encoding is made a plain
+  `str` by `str.__str__` before it is looked up (`test_subclasses.py`).
+- **Octets of a refused read are decoded once**, to count their characters; the library's refusal
+  states the count the read made, and a quiet read counts none
+  (`test_cost.py::test_octets_beyond_ascii_are_decoded_once_by_a_refused_read`). A refused read of
+  100,000 octets makes a few calls a block and none a character, and costs about ten times one of
+  10,000 (`test_cost.py`).
 - **Octets are read in place, and let go**: no view of a `bytearray` is held after a read, a
   refused one or one that raised among them, and a value function is handed `bytes` of its own
   (`test_format.py::test_octets_are_read_in_place_and_a_bytearray_is_let_go`). A view that is not

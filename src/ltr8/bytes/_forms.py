@@ -29,10 +29,14 @@ class Form(NamedTuple):
 
 
 class SyntaxFault(NamedTuple):
-    """Why a text is no text of the form: the reason, and its index into the whole text."""
+    """
+    Why a text is no text of the form: the reason, and its index into the whole text. Of
+    ``'LENGTH'``, the characters of the range, which its message states: they are counted once.
+    """
 
     reason: Reason
     place: int | None
+    size: int = 0
 
 
 FORMS: dict[str, Form] = {
@@ -65,7 +69,6 @@ _ENDINGS = {
     ("base32", False): frozenset({(0, 0), (7, 1), (5, 3), (4, 4), (2, 6)}),
     ("base16", False): frozenset({(0, 0)}),
 }
-_LENGTH = SyntaxFault("LENGTH", None)
 
 
 def _char(text: str, index: int) -> str:
@@ -180,7 +183,7 @@ def refusal(  # noqa: PLR0913, PLR0917 -- the range, the form, the option and th
     characters = end - start if size is None else size
     ends_in_padding = end > start and _char(text, end - 1) == "="
     if not is_whole(form, characters, ends_in_padding, missing):
-        return _LENGTH
+        return SyntaxFault("LENGTH", None, characters)
     if form.name == "base32":
         return _base32(text, start, end, form)
     if form.name == "base16":
