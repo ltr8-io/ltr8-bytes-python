@@ -299,7 +299,7 @@ def _judge_given(case: Case, text: str) -> list[str]:
     except BytesSyntaxError as error:
         answer: tuple[object, ...] = ("refused", error.reason, error.index)
     except BytesConstraintError as error:
-        answer = ("broken", error.constraint)
+        answer = _broken(error)
     except Exception as error:  # whatever else is raised fails the case, and not the run
         answer = ("raised", repr(error))
     else:
@@ -357,7 +357,7 @@ def _judge_broken(case: Case, broken: Broken) -> list[str]:
     try:
         fmt.write(read)
     except BytesConstraintError as error:
-        asked: object = error.constraint
+        asked: object = _broken(error)[-1]
     except Exception as error:  # whatever else is raised fails the case, and not the run
         asked = repr(error)
     else:
@@ -366,6 +366,18 @@ def _judge_broken(case: Case, broken: Broken) -> list[str]:
     if fmt.is_writable(read):
         failures.append("judged: is_writable answers True")
     return failures
+
+
+def _broken(error: BytesConstraintError) -> tuple[object, ...]:
+    """A length refusal, whose count of octets is on the side of the bound that the constraint
+    names: the suite states no count yet, so the runner asks that much."""
+    count, bound = error.count, error.bound
+    if type(count) is not int or type(bound) is not int:
+        return ("raised", f"a length refusal of count {count!r} and bound {bound!r}")
+    sides = {"MIN_LENGTH": count < bound, "MAX_LENGTH": count > bound, "LENGTH": count != bound}
+    if not sides[error.constraint]:
+        return ("raised", f"a count of {count}, which {error.constraint} {bound} admits")
+    return ("broken", error.constraint)
 
 
 def _is_of_the_encoding(case: Case) -> bool:
@@ -395,7 +407,7 @@ def _answer(  # noqa: PLR0911 -- an answer for each kind of thing a read can giv
     except BytesSyntaxError as error:
         return ("refused", error.reason, error.index)
     except BytesConstraintError as error:
-        return ("broken", error.constraint)
+        return _broken(error)
     except Exception as error:  # whatever else is raised fails the case, and not the run
         return ("raised", repr(error))
     if answer is None and not raising:

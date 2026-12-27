@@ -158,6 +158,21 @@ def test_the_size_of_a_str_subclass_beyond_ascii_is_its_own_in_code_points() -> 
     assert ranged.value.count == 4 * 6 // 8
 
 
+def test_the_count_of_octets_given_is_of_their_code_points_and_not_their_octets() -> None:
+    # The four octets of U+1F600 are one code point of the text, as in a str: the count of the
+    # value's octets is of four characters of six bits, and the bound beside it.
+    fmt = BytesFormat(encoding="base64", max_length=2)
+    for text, pos, endpos in (
+        ("T\U0001f600AA".encode(), 0, 7),
+        (bytearray(b"[T\xf0\x9f\x98\x80AA]"), 1, 8),
+        (memoryview(b"[T\xf0\x9f\x98\x80AA]"), 1, 8),
+    ):
+        with pytest.raises(BytesConstraintError) as caught:
+            fmt.read(text, pos, endpos)
+        assert caught.value.args[1:] == ("MAX_LENGTH", 4 * 6 // 8, 2)
+        assert (caught.value.count, caught.value.bound) == (3, 2)
+
+
 @pytest.mark.parametrize(
     ("encoding", "document"),
     [("base64", "TQ=="), ("base64url", "TQ=="), ("base32", "MY======")],
