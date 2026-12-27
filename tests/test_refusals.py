@@ -8,11 +8,11 @@ import pytest
 
 from ltr8.bytes import (
     BytesConstraintError,
-    BytesParser,
+    BytesFormat,
     BytesParserError,
     BytesSyntaxError,
-    parse_bytes,
 )
+from tests import FORMATS, STANDARD
 
 # What stands before the part read, so that its index is not its place in the part, and the
 # characters that a message quotes: ASCII, a control character, one beyond ASCII, one beyond
@@ -20,9 +20,9 @@ from ltr8.bytes import (
 BEFORE = "\U000000e9\U0001f600 "
 
 
-def _syntax(text: str, encoding: Any, *options: int) -> BytesSyntaxError:
+def _syntax(text: str | bytes, encoding: Any, *options: int) -> BytesSyntaxError:
     with pytest.raises(BytesSyntaxError) as caught:
-        parse_bytes(text, encoding, *options)
+        FORMATS[encoding].read_bytes(text, *options)
     return caught.value
 
 
@@ -97,43 +97,101 @@ def test_the_messages_of_each_other_kind_of_refusal_are_these() -> None:
     ]
     for text, encoding, message in cases:
         assert str(_syntax(text, encoding, start)) == message
+        # A text written as given is refused in the same words.
+        with pytest.raises(BytesSyntaxError) as caught:
+            FORMATS[encoding].write_str(text[start:])
+        assert caught.value.args == _syntax(text[start:], encoding).args
+
+
+def test_the_messages_of_octets_state_their_index_and_their_length_in_characters() -> None:
+    before = BEFORE.encode()
+    start = len(before)
+    assert str(_syntax(before + b"AA$A", "base64", start)) == (
+        f"the character at index {start + 2} is not of the base64 alphabet"
+    )
+    # The length is of the characters UTF-8 decodes them to, each maximal subpart one.
+    assert str(_syntax(b"\xed\xa0\x80AAAA", "base64")) == (
+        "the length of the text, 7, is not a whole number of 4-character quanta of base64"
+    )
+    assert str(_syntax(b"\xc3\xa9AAAAA==", "base32")) == (
+        "the run of = that ends the text, from index 7, has no quantum in base32"
+    )
+
+
+def test_the_message_of_a_length_under_missing_padding_names_the_one_character_left() -> None:
+    fmt = BytesFormat(encoding="base64url", allow_missing_padding=True)
+    with pytest.raises(BytesSyntaxError) as caught:
+        fmt.read_bytes("TWFuT")
+    assert str(caught.value) == (
+        "the length of the text, 5, leaves one character in its last quantum of base64url, which "
+        "holds no octet"
+    )
+    assert caught.value.args == (str(caught.value), "LENGTH", None)
 
 
 def test_the_message_of_a_constraint_is_as_stated_and_quotes_no_text() -> None:
     text = "$" * 4_000_000
-    for parser, message in (
+    for fmt, message in (
         (
-            BytesParser("base16", min_length=3_000_000),
+            BytesFormat(encoding="base16", min_length=3_000_000),
             "the text holds 2000000 octets, fewer than min_length 3000000",
         ),
         (
-            BytesParser("base16", max_length=1_000_000),
+            BytesFormat(encoding="base16", max_length=1_000_000),
             "the text holds 2000000 octets, more than max_length 1000000",
         ),
-        (BytesParser("base16", length=1), "the text holds 2000000 octets, and length is 1"),
+        (
+            BytesFormat(encoding="base16", length=1),
+            "the text holds 2000000 octets, and length is 1",
+        ),
     ):
-        with pytest.raises(BytesConstraintError) as caught:
-            parser.parse(text)
-        assert str(caught.value) == message
-        assert "$" not in str(caught.value)
+        for refused in (fmt.read_bytes, fmt.write_str):
+            with pytest.raises(BytesConstraintError) as caught:
+                refused(text)
+            assert str(caught.value) == message
+            assert "$" not in str(caught.value)
     with pytest.raises(BytesConstraintError) as caught:
-        parse_bytes("A" * 22_369_624, "base64")
+        STANDARD.read_bytes("A" * 22_369_624)
     assert str(caught.value) == "the text holds 16777218 octets, more than max_length 16777216"
     assert caught.value.args == (str(caught.value), "MAX_LENGTH", 16_777_218, 16_777_216)
     assert caught.value.bound == 16_777_216
 
 
+def test_the_message_of_a_write_of_octets_speaks_of_octets_to_write() -> None:
+    for fmt, message in (
+        (
+            BytesFormat(encoding="base16", min_length=3),
+            "there are 2 octets to write, fewer than min_length 3",
+        ),
+        (
+            BytesFormat(encoding="base32", max_length=1),
+            "there are 2 octets to write, more than max_length 1",
+        ),
+        (BytesFormat(length=1), "there are 2 octets to write, and length is 1"),
+    ):
+        for write in (fmt.write_bytes, fmt.write_value):
+            with pytest.raises(BytesConstraintError) as caught:
+                write(b"\xff\xfe")
+            assert str(caught.value) == message
+            assert caught.value.args[1:] == (caught.value.constraint, 2, caught.value.bound)
+
+
 def test_a_constraint_carries_the_bound_it_was_held_to() -> None:
     cases = [
-        (BytesParser("base16", min_length=5), "AABB", "MIN_LENGTH", 5),
-        (BytesParser("base16", max_length=1), "AABB", "MAX_LENGTH", 1),
-        (BytesParser("base16", length=3), "AABB", "LENGTH", 3),
+        (BytesFormat(encoding="base16", min_length=5), "AABB", "MIN_LENGTH", 5),
+        (BytesFormat(encoding="base16", max_length=1), "AABB", "MAX_LENGTH", 1),
+        (BytesFormat(encoding="base16", length=3), "AABB", "LENGTH", 3),
     ]
-    for parser, text, constraint, bound in cases:
-        with pytest.raises(BytesConstraintError) as caught:
-            parser.parse(text)
-        assert (caught.value.constraint, caught.value.bound) == (constraint, bound)
-        assert caught.value.count == 2
+    for fmt, text, constraint, bound in cases:
+        for refused in (
+            fmt.read_bytes,
+            fmt.write_str,
+            lambda text, fmt=fmt: fmt.write_bytes(bytes.fromhex(text)),
+        ):
+            with pytest.raises(BytesConstraintError) as caught:
+                refused(text)
+            assert (caught.value.constraint, caught.value.bound) == (constraint, bound)
+            assert caught.value.count == 2
 
 
 def test_a_refusal_is_a_bytes_error_and_a_value_error() -> None:
@@ -150,7 +208,7 @@ def test_a_refusal_for_length_has_no_index_and_the_others_have_one() -> None:
     assert _syntax("A=AA", "base64").index == 1
     assert _syntax("AA==A===", "base64").index == 4
     with pytest.raises(BytesConstraintError) as caught:
-        BytesParser("base64", length=1).parse("AAAA")
+        BytesFormat(length=1).read_bytes("AAAA")
     assert not hasattr(caught.value, "index")
 
 
@@ -189,17 +247,23 @@ def _refusals(encoding: Any, key: str) -> list[tuple[BytesParserError, str]]:
     texts += [key[:-4] + "A=AA", key[:-4] + "AA==" + key, key[:16] + "AAAAAA=="]
     for text in texts:
         for pos, endpos in ((0, 10**9), (2, len(text) - 1)):
-            try:
-                parse_bytes(text, encoding, pos, endpos)
-            except BytesSyntaxError as error:
-                found.append((error, text))
-        for parser in (
-            BytesParser(encoding, length=1),
-            BytesParser(encoding, min_length=1000),
-            BytesParser(encoding, max_length=1),
+            for given in (text, text.encode() if "\ud800" not in text else text):
+                try:
+                    FORMATS[encoding].read_bytes(given, pos, endpos)
+                except BytesSyntaxError as error:
+                    found.append((error, text))
+        for fmt in (
+            BytesFormat(encoding=encoding, length=1),
+            BytesFormat(encoding=encoding, min_length=1000),
+            BytesFormat(encoding=encoding, max_length=1),
         ):
+            for refused in (fmt.read_bytes, fmt.write_str):
+                try:
+                    refused(text)
+                except BytesParserError as error:
+                    found.append((error, text))
             try:
-                parser.parse(text)
+                fmt.write_bytes(text.encode("utf-8", "surrogatepass"))
             except BytesParserError as error:
                 found.append((error, text))
     return found

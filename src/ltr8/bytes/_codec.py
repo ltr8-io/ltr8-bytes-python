@@ -26,15 +26,21 @@ _BLOCK: Final = 1 << 20
 _WRITE_QUANTA: Final = 1 << 16
 
 
-def decode(text: str, start: int, end: int, form: Form, ascii_only: bool) -> bytes | None:
+def decode(  # noqa: PLR0913, PLR0917 -- the range, the form, and what is known of it
+    text: str, start: int, end: int, form: Form, ascii_only: bool, missing: bool
+) -> bytes | None:
     """
-    The octets of ``text[start:end]``, whose length is a whole number of quanta, or None where it
-    is no text of the form. ``ascii_only`` says that the range is ASCII, as ``_forms.is_ascii``
-    finds; a range that is not is no text of the form, and is not copied.
+    The octets of ``text[start:end]``, whose length the form reads, or None where it is no text of
+    the form. ``ascii_only`` says that the range is ASCII, as ``_forms.is_ascii`` finds; a range
+    that is not is no text of the form, and is not copied. Under ``missing``, the option
+    ``allow_missing_padding``, a text short of whole quanta is read as the text that ``=`` added at
+    its end makes, as RFC 9651 reads a Byte Sequence; a text of whole quanta is read as it is.
     """
     if not ascii_only:
         return None
-    return _DECODERS[form.name](str.__getitem__(text, slice(start, end)))
+    part = str.__getitem__(text, slice(start, end))
+    short = -(end - start) % 4 if missing else 0
+    return _DECODERS[form.name](part + "=" * short if short else part)
 
 
 def _base16(part: str) -> bytes | None:

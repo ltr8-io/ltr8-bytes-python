@@ -5,6 +5,62 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+The parser becomes a format, which reads octets from a text and writes them, as the Java port's
+`main` has it for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes released names, and
+changes three answers.
+
+What a caller of 1.0.0 loses:
+
+- The functions `parse_bytes`, `try_parse_bytes`, `is_valid_bytes` and `bytes_text`.
+- `BytesParser`, with its `parse`, `try_parse`, `is_valid`, `violation` and its accessors.
+
+What it gains:
+
+- `BytesFormat`: one immutable object that reads octets from a text and writes them, made by its
+  constructor with the keywords `encoding`, `'base64'` where it is not given, `length`,
+  `min_length`, `max_length`, `allow_missing_padding`, `read_refusal` and `write_refusal`.
+  `BytesFormat.STANDARD` is base64 of no other option. Its reads are `read_bytes`, `read_str`, the
+  text as given, and `read_value`, a value of the caller's made from the octets, each with a `try_`
+  beside it and `is_valid`, each of a text and of a range of one by `pos` and `endpos`. Its writes
+  are `write_bytes`, `write_value` and `write_str`, each answering a `str`, with
+  `is_writable_bytes`, `is_writable_value` and `is_writable_str`, true exactly where the write
+  would write.
+- A read takes octets as well as a `str`: `bytes`, a `bytearray` or a `memoryview` of bytes, read
+  in place, its index counting octets. An octet beyond ASCII is outside every alphabet, and the
+  options count the characters UTF-8 decodes the octets to, each maximal subpart one. The suite's
+  755 cases of `octets` are now run.
+- `allow_missing_padding`, of base64 and base64url (ltr8-io/ltr8-bytes#55): a last quantum short of
+  its padding is read, `TQ` and `TQ=` as `TQ==`. A format of base32 or base16 is not made with it
+  set. The suite's 927 cases of it are run.
+- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, the methods a refusal of the caller's
+  has, which answer the exception a refused read or write raises, and never a value. A read's
+  `syntax` and `length` are handed the very object the read was given and its range. A write's
+  `syntax`, of `write_str` alone, is handed the caller's text, and its `length` no text and nothing
+  of the octets. `DEFAULT_READ_REFUSAL` and `DEFAULT_WRITE_REFUSAL` are the library's own.
+- The type `Octets`.
+
+What it must change:
+
+- Each removed call becomes a call on a format, and the README's table gives the one for each.
+  `parser.violation(octets)` is `is_writable_bytes`, and the constraint of the refused
+  `write_bytes`.
+- A write is held to the format's bounds, as a read is, so `STANDARD` refuses to write more than
+  16 MiB of octets, with a `BytesConstraintError`. `bytes_text` wrote any number.
+- Where `length` is set and `max_length` is not, the maximum is 128 MiB, judged before the length
+  (ltr8-io/ltr8-bytes#58). A text of more than 134,217,728 octets under a `length` alone is refused
+  for `MAX_LENGTH` with that bound, and not for `LENGTH`. `max_length` still answers `None` where it
+  was not given.
+- `min_length` answers 0 where it was not given, and not `None`.
+- A read of octets, a `TypeError` in 1.0.0, is read.
+- Installing it installs a runtime dependency, of the family, where 1.0.0 had none:
+  `ltr8-unicode-units` 1.x. Its `code_point_length` counts the characters of octets beyond ASCII,
+  as UTF-8 decodes them, each maximal subpart one, in place; `len()` counts their octets, and a
+  decode would copy them to a `str` to be counted. The Java port depends on it for the same count.
+
+`BytesParserError`, `BytesSyntaxError` and its `Reason`, `BytesConstraintError` and its
+`Constraint`, `BytesEncoding` and `BYTES_ENCODINGS` are unchanged, and so is every other answer of
+a read of a `str` and every message of a read.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32
