@@ -11,6 +11,7 @@ from ltr8.bytes import (
     BytesFormat,
     BytesParserError,
     BytesSyntaxError,
+    Octets,
 )
 from tests import FORMATS, STANDARD
 
@@ -20,7 +21,7 @@ from tests import FORMATS, STANDARD
 BEFORE = "\U000000e9\U0001f600 "
 
 
-def _syntax(text: str | bytes, encoding: Any, *options: int) -> BytesSyntaxError:
+def _syntax(text: str | Octets, encoding: Any, *options: int) -> BytesSyntaxError:
     with pytest.raises(BytesSyntaxError) as caught:
         FORMATS[encoding].read(text, *options)
     return caught.value
@@ -115,6 +116,43 @@ def test_the_messages_of_octets_state_their_index_and_their_length_in_characters
     )
     assert str(_syntax(b"\xc3\xa9AAAAA==", "base32")) == (
         "the run of = that ends the text, from index 7, has no quantum in base32"
+    )
+
+
+@pytest.mark.parametrize(
+    ("octets", "characters"),
+    [
+        (b"\xc3\xa9AA", 3),
+        ("\U0001f600AAAAA".encode(), 6),
+        (b"\xe2\x82AA", 3),
+        (b"\xff\xc3\xa9A", 3),
+        (b"\xed\xa0\x80\xc3\xa9AAA", 7),
+    ],
+)
+def test_the_length_of_octets_beyond_ascii_is_stated_in_characters_and_not_in_octets(
+    octets: bytes, characters: int
+) -> None:
+    # Well-formed UTF-8 and ill-formed, each maximal subpart a character: their octets are more.
+    assert len(octets) != characters
+    stated = (
+        f"the length of the text, {characters}, is not a whole number of 4-character quanta of "
+        "base64"
+    )
+    before, after = "\u00e9 ".encode(), b"A\xff"
+    for kind in (bytes, bytearray, memoryview):
+        assert str(_syntax(kind(octets), "base64")) == stated
+        larger = kind(before + octets + after)
+        assert str(_syntax(larger, "base64", len(before), len(before) + len(octets))) == stated
+        # The library's refusal, asked by a caller of its own, counts the range it is handed.
+        handed = BytesFormat.DEFAULT_READ_REFUSAL.syntax(
+            larger, len(before), len(before) + len(octets), STANDARD, "LENGTH", None
+        )
+        assert str(handed) == stated
+    # Of a ``str``, the range's code points.
+    text = octets.decode("utf-8", "replace")
+    assert (
+        str(BytesFormat.DEFAULT_READ_REFUSAL.syntax(text, 0, len(text), STANDARD, "LENGTH", None))
+        == stated
     )
 
 

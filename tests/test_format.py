@@ -461,6 +461,17 @@ def test_a_format_of_the_callers_refusals_compares_and_pickles_by_them() -> None
         == STANDARD
     )
     assert pickle.loads(pickle.dumps(STANDARD)) == STANDARD
+    # And a write refusal of the caller's, as the read's is.
+    writer = Refusal()
+    written = BytesFormat(write_refusal=writer)
+    assert written == BytesFormat(write_refusal=writer)
+    assert hash(written) == hash(BytesFormat(write_refusal=writer))
+    assert written != BytesFormat(write_refusal=Refusal())
+    assert written != STANDARD
+    assert written != fmt
+    assert len({STANDARD, written, BytesFormat(write_refusal=writer)}) == 2
+    assert repr(written).startswith("BytesFormat(write_refusal=<")
+    assert BytesFormat(read_refusal=reader, write_refusal=writer) != fmt
     with pytest.raises(TypeError, match="read_refusal has no method syntax"):
         BytesFormat(read_refusal=object())  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="write_refusal has no method syntax"):
