@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from ltr8.bytes import BytesConstraintError, BytesFormat, BytesSyntaxError
+from ltr8.bytes import _format as _library
 from tests.suite_reader import (
     Accepted,
     Broken,
@@ -353,11 +354,12 @@ def _judge_broken(case: Case, broken: Broken) -> list[str]:
     )
     JUDGEMENTS[case.id] += 1
     fmt = _format(case)
-    stated = broken.constraint.upper()
+    # The count of a write is of the octets it would have written.
+    stated = length_refused(case, broken.constraint.upper(), len(read))
     try:
         fmt.write(read)
     except BytesConstraintError as error:
-        asked: object = _broken(error)[-1]
+        asked: object = _broken(error)
     except Exception as error:  # whatever else is raised fails the case, and not the run
         asked = repr(error)
     else:
@@ -368,16 +370,60 @@ def _judge_broken(case: Case, broken: Broken) -> list[str]:
     return failures
 
 
+# What a text's characters of 6, 5 and 4 bits hold, and the most ``=`` that end it, which a count
+# leaves out: the hub's README, The formats.
+_BITS = {"base64": 6, "base64url": 6, "base32": 5, "base16": 4}
+_PADS = {"base64": 2, "base64url": 2, "base32": 6, "base16": 0}
+# The bound of a length where a case sets none: the contract's default maximum, 16 MiB, and the
+# upper bound, 128 MiB, where a ``length`` is set (ltr8-io/ltr8-bytes#58), and no minimum.
+_DEFAULT_MAX = 16_777_216
+_UPPER_BOUND = 134_217_728
+
+
+def octets_counted(case: Case, text: Text | bytearray, pos: int, endpos: int) -> int:
+    """
+    The octets a length refusal of the range counts, as the hub's README says: the characters of
+    the range, those of a ``str`` or those its octets decode to, each maximal subpart of an
+    ill-formed sequence one, as the decoder's U+FFFD stands for it, less the ``=`` that end it, at
+    the bits of a character. It is counted here, and not by the library.
+    """
+    part = text[pos:endpos]
+    characters = part if isinstance(part, str) else bytes(part).decode("utf-8", "replace")
+    pads = 0
+    while pads < _PADS[case.format] and pads < len(characters) and characters[-1 - pads] == "=":
+        pads += 1
+    return (len(characters) - pads) * _BITS[case.format] // 8
+
+
+def length_bound(case: Case, constraint: str) -> int | None:
+    """The figure a length refusal is held to: the case's option, or the contract's default."""
+    options = case.options
+    if constraint == "MAX_LENGTH":
+        default = _UPPER_BOUND if "length" in options else _DEFAULT_MAX
+        figure = options.get("max_length", default)
+    else:
+        figure = options.get(constraint.lower(), 0 if constraint == "MIN_LENGTH" else None)
+    if figure is not None and type(figure) is not int:
+        raise AssertionError(f"{case.id}: {constraint.lower()} is no integer")
+    return figure
+
+
+def length_refused(case: Case, constraint: str, count: int) -> tuple[object, ...]:
+    """The answer of a refusal for a length: the constraint, the count, and the bound in force."""
+    return ("broken", constraint, count, length_bound(case, constraint))
+
+
 def _broken(error: BytesConstraintError) -> tuple[object, ...]:
-    """A length refusal, whose count of octets is on the side of the bound that the constraint
-    names: the suite states no count yet, so the runner asks that much."""
+    """
+    A length refusal as the runner compares it: its constraint, its count and its bound, each
+    compared exactly with the case's, since every constraint of this library is a length.
+    """
     count, bound = error.count, error.bound
     if type(count) is not int or type(bound) is not int:
         return ("raised", f"a length refusal of count {count!r} and bound {bound!r}")
-    sides = {"MIN_LENGTH": count < bound, "MAX_LENGTH": count > bound, "LENGTH": count != bound}
-    if not sides[error.constraint]:
-        return ("raised", f"a count of {count}, which {error.constraint} {bound} admits")
-    return ("broken", error.constraint)
+    if error.constraint not in ("MIN_LENGTH", "MAX_LENGTH", "LENGTH"):
+        return ("raised", f"a constraint {error.constraint!r} that is no length")
+    return ("broken", error.constraint, count, bound)
 
 
 def _is_of_the_encoding(case: Case) -> bool:
@@ -393,7 +439,12 @@ def _expected(case: Case, start: int) -> tuple[object, ...]:
             return ("refused", reason, None if index is None else index + start)
         case Broken(constraint):
             # The suite names the option as the port takes it, and the port names it as a reason is.
-            return ("broken", constraint.upper())
+            # A length's count is of the case's text, counted here, and its bound the case's or the
+            # default. A range of a larger text counts the range alone, which is the case's text.
+            text = case.text if case.text is not None else case.octets or b""
+            return length_refused(
+                case, constraint.upper(), octets_counted(case, text, 0, len(text))
+            )
         case Accepted(value):
             return ("read", bytes.fromhex(value))
     raise AssertionError(f"{case.id} states no answer to a read")
@@ -740,6 +791,86 @@ def test_finds_a_wrong_constraint() -> None:
         _fails(
             case, replace(case, outcome=Broken("max_length")), _given(case, FLIPPED | {"judged"})
         )
+
+
+def _plant_length(
+    monkeypatch: pytest.MonkeyPatch, side: str, change: Callable[[int, int], tuple[int, int]]
+) -> None:
+    """
+    The library's own refusal of a length, of a read and a write as given (``READ``) or of a write
+    of octets (``WRITE``), handed the count and the bound that ``change`` makes of the right ones:
+    a wrong answer planted in the library, which the runner must see.
+    """
+    if side == "READ":
+        right = _library.constraint_error
+
+        def made(constraint: Any, count: int, bound: int) -> BytesConstraintError:
+            return right(constraint, *change(count, bound))
+
+        monkeypatch.setattr(_library, "constraint_error", made)
+        return
+    refusal = type(BytesFormat.DEFAULT_WRITE_REFUSAL)
+    written = refusal.length
+
+    def length(self: Any, fmt: Any, constraint: Any, count: int, bound: int) -> Exception:
+        return written(self, fmt, constraint, *change(count, bound))
+
+    monkeypatch.setattr(refusal, "length", length)
+
+
+_WRONG_FIGURES: dict[str, Callable[[int, int], tuple[int, int]]] = {
+    "a count one more": lambda count, bound: (count + 1, bound),
+    "a count one less": lambda count, bound: (count - 1, bound),
+    "a bound one more": lambda count, bound: (count, bound + 1),
+    "a bound one less": lambda count, bound: (count, bound - 1),
+}
+
+
+def _prefixes(lines: list[str]) -> frozenset[str]:
+    return frozenset(line.split(":")[0] for line in lines)
+
+
+@pytest.mark.parametrize("wrong", _WRONG_FIGURES)
+def test_finds_a_wrong_count_and_a_wrong_bound_of_a_length_read_and_written(
+    wrong: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each true case passes before the plant, and the report is made before it.
+    report = _report()
+    broken = [c for c in _cases() if isinstance(c.outcome, Broken) and not marks(c) & DECLARED]
+    chosen: list[Case] = []
+    for fmt in FORMATS:
+        for name in ("min_length", "max_length", "length"):
+            of = [c for c in broken if c.format == fmt and c.outcome == Broken(name)]
+            assert of, (fmt, name)
+            chosen += [of[0], of[-1]]
+    octets = [c for c in broken if c.octets is not None]
+    assert octets
+    chosen += [octets[0], octets[-1]]
+    # The suite holds no text past the default maximum, which is 16 MiB of octets: every case
+    # refused for a maximum sets one, and the default is held by tests/test_limits.py.
+    assert all("max_length" in c.options for c in broken if c.outcome == Broken("max_length"))
+    judged = [c for c in chosen if _is_of_the_encoding(c)]
+    assert {c.outcome for c in judged} >= {Broken("min_length"), Broken("max_length")}
+    assert all(report.failed.get(c.id) is None for c in chosen)
+
+    with monkeypatch.context() as planted:
+        _plant_length(planted, "READ", _WRONG_FIGURES[wrong])
+        for case in chosen:
+            failed = run_suite({"planted.json": Family(cases=[case])}).failed
+            lines = failed.get(case.id, [])
+            # The read, the read of the range, of the text's UTF-8 and the write as given.
+            assert "read" in _prefixes(lines), (wrong, case.id, failed)
+            assert _prefixes(lines) <= {"read", "range", "octets", "given"}, (wrong, case.id)
+            if case.text is not None:
+                assert "given" in _prefixes(lines), (wrong, case.id, failed)
+    with monkeypatch.context() as planted:
+        _plant_length(planted, "WRITE", _WRONG_FIGURES[wrong])
+        for case in chosen:
+            failed = run_suite({"planted.json": Family(cases=[case])}).failed
+            lines = failed.get(case.id, [])
+            # A write of the octets the text holds, of the count of those octets.
+            expected = {"judged"} if case in judged else set()
+            assert _prefixes(lines) == expected, (wrong, case.id, failed)
 
 
 def test_finds_a_wrong_setting_of_missing_padding() -> None:
