@@ -79,6 +79,6 @@ def test_states_the_limits_and_the_conformance_counts() -> None:
     with pytest.raises(
         ValueError, match=r"^there are 16777217 octets to write, more than"
     ) as caught:
-        BytesFormat.STANDARD.write_bytes(bytes(16_777_217))
+        BytesFormat.STANDARD.write(bytes(16_777_217))
     assert str(caught.value) == "there are 16777217 octets to write, more than max_length 16777216"
-    assert BytesFormat.STANDARD.read_bytes("TW$=", 0, 0) == b""
+    assert BytesFormat.STANDARD.read("TW$=", 0, 0) == b""

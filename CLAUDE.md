@@ -363,13 +363,13 @@ These are this port's own choices, in Python's idiom, after the family's shape o
 - The reasons and constraints are strings, `Reason` and `Constraint`, the suite's, and a constraint
   is its option's name in upper case.
 - A read whose name begins `try_` answers None for every refusal, and only for a refusal: a wrong
-  type still raises. The empty text is `b""`. `is_valid` is `try_read_bytes(...) is not None`.
+  type still raises. The empty text is `b""`. `is_valid` is `try_read(...) is not None`.
 - A refusal of the options is a `ValueError`, the `TypeError` where an option is of a wrong type.
   A refusal for a number of octets is a `BytesConstraintError`, with the number counted in `count`.
-- A value function is handed one `bytes`, and `write_value` takes the octets as `write_bytes`
+- A value function is handed one `bytes`, and `write_value` takes the octets as `write`
   does, so that a caller's type binds through the pair.
 - The port has no read into a caller's array, no `count` of a text's octets, and no write into
-  octets, which the Java's format has: Python makes a `bytes` to hand, and `write_bytes(...)
+  octets, which the Java's format has: Python makes a `bytes` to hand, and `write(...)
   .encode()` is the write into octets.
 - Where a text is refused after the decoder has run, the scan that finds why uses a regular
   expression over the range, which copies nothing, at about 5 ns a character.

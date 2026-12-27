@@ -10,13 +10,13 @@ from ltr8.bytes import BytesFormat
 
 # These are types of types and values, and have no name of their own to be shown or pickled by.
 ALIASES = {"BYTES_ENCODINGS", "BytesEncoding", "Constraint", "Octets", "Reason"}
-READS = ["is_valid", "read_bytes", "read_str", "try_read_bytes", "try_read_str"]
+READS = ["is_valid", "read", "read_str", "try_read", "try_read_str"]
 VALUE_READS = ["read_value", "try_read_value"]
 WRITES = [
-    "is_writable_bytes",
+    "is_writable",
     "is_writable_str",
     "is_writable_value",
-    "write_bytes",
+    "write",
     "write_str",
     "write_value",
 ]
@@ -148,19 +148,19 @@ def test_every_type_hint_resolves() -> None:
     assert get_type_hints(library.BytesSyntaxError)["reason"] == library.Reason
     assert get_type_hints(library.BytesSyntaxError)["index"] == int | None
     assert get_type_hints(library.BytesConstraintError)["constraint"] == library.Constraint
-    assert get_type_hints(BytesFormat.read_bytes)["return"] is bytes
-    assert get_type_hints(BytesFormat.read_bytes)["text"] == str | library.Octets
-    assert get_type_hints(BytesFormat.try_read_bytes)["return"] == bytes | None
+    assert get_type_hints(BytesFormat.read)["return"] is bytes
+    assert get_type_hints(BytesFormat.read)["text"] == str | library.Octets
+    assert get_type_hints(BytesFormat.try_read)["return"] == bytes | None
     assert get_type_hints(BytesFormat.read_str)["return"] is str
-    assert get_type_hints(BytesFormat.write_bytes)["return"] is str
+    assert get_type_hints(BytesFormat.write)["return"] is str
     assert get_type_hints(BytesFormat.write_str)["text"] is str
-    assert get_type_hints(BytesFormat.is_writable_bytes)["return"] is bool
+    assert get_type_hints(BytesFormat.is_writable)["return"] is bool
     assert get_type_hints(BytesFormat.__init__)["length"] == int | None
     assert get_type_hints(BytesFormat.__init__)["encoding"] == library.BytesEncoding
     assert get_type_hints(BytesFormat.__init__)["allow_missing_padding"] is bool
     assert get_type_hints(BytesFormat.min_length.fget)["return"] is int  # type: ignore[attr-defined]
     assert get_type_hints(BytesFormat.max_length.fget)["return"] == int | None  # type: ignore[attr-defined]
-    octets = get_type_hints(BytesFormat.write_bytes)["octets"]
+    octets = get_type_hints(BytesFormat.write)["octets"]
     assert set(get_args(octets)) == {bytes, bytearray, memoryview}
     assert octets == library.Octets
     for protocol in (BytesFormat.ReadRefusal, BytesFormat.WriteRefusal):

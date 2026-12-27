@@ -314,7 +314,7 @@ class BytesFormat:
 
     # The reads.
 
-    def read_bytes(self, text: str | Octets, /, pos: int = 0, endpos: int = _END) -> bytes:
+    def read(self, text: str | Octets, /, pos: int = 0, endpos: int = _END) -> bytes:
         """
         The octets that the text, or the range of it, is the text of in the format's encoding.
 
@@ -328,11 +328,9 @@ class BytesFormat:
             raise self._refused(text, start, end, found)
         return found
 
-    def try_read_bytes(
-        self, text: str | Octets, /, pos: int = 0, endpos: int = _END
-    ) -> bytes | None:
+    def try_read(self, text: str | Octets, /, pos: int = 0, endpos: int = _END) -> bytes | None:
         """
-        As ``read_bytes``, with None in place of a refusal. The empty text is no refusal: it is
+        As ``read``, with None in place of a refusal. The empty text is no refusal: it is
         ``b""``, which is false, so test the answer with ``is None``. A wrong type raises.
         """
         found = self._judge(text, pos, endpos, True)[0]
@@ -364,7 +362,7 @@ class BytesFormat:
 
     def read_str(self, text: str | Octets, /, pos: int = 0, endpos: int = _END) -> str:
         """
-        The text, or the range of it, as it was given, judged as ``read_bytes`` judges it: a plain
+        The text, or the range of it, as it was given, judged as ``read`` judges it: a plain
         ``str``, the text itself where it is one and is all of it, and of octets the ASCII they
         are.
 
@@ -391,7 +389,7 @@ class BytesFormat:
 
     # The writes.
 
-    def write_bytes(self, octets: Octets, /) -> str:
+    def write(self, octets: Octets, /) -> str:
         """
         The text of the octets, which a read of this format reads back to the same octets: padded,
         base32 in upper case and base16 in lower case. A ``memoryview`` of any layout is written as
@@ -408,9 +406,9 @@ class BytesFormat:
             raise self._write_refusal.length(self, fault.constraint, fault.number, fault.bound)
         return encode(written, self._form)
 
-    def is_writable_bytes(self, octets: Octets, /) -> bool:
+    def is_writable(self, octets: Octets, /) -> bool:
         """
-        Whether ``write_bytes`` writes the octets: true exactly where the options admit their
+        Whether ``write`` writes the octets: true exactly where the options admit their
         number. It makes no text. A wrong type raises.
         """
         return self._options.fault(_count(_written(octets))) is None
@@ -418,17 +416,17 @@ class BytesFormat:
     def write_value(self, octets: Octets, /) -> str:
         """
         The text of the octets that ``read_value`` hands its value function, so that a caller's own
-        type is written as it is read: what ``write_bytes`` writes.
+        type is written as it is read: what ``write`` writes.
 
         Raises:
             Exception: what the format's ``write_refusal`` answers.
             TypeError: if the octets are not ``bytes``, a ``bytearray`` or a ``memoryview``.
         """
-        return self.write_bytes(octets)
+        return self.write(octets)
 
     def is_writable_value(self, octets: Octets, /) -> bool:
-        """Whether ``write_value`` writes the octets, as ``is_writable_bytes`` answers."""
-        return self.is_writable_bytes(octets)
+        """Whether ``write_value`` writes the octets, as ``is_writable`` answers."""
+        return self.is_writable(octets)
 
     def write_str(self, text: str, /) -> str:
         """

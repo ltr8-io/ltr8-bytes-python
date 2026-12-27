@@ -125,7 +125,7 @@ def test_an_option_that_is_no_whole_number_is_a_type_error(wrong: Any) -> None:
 def test_an_option_of_none_is_an_option_that_is_not_set() -> None:
     unset = BytesFormat(encoding="base64", length=None, min_length=None, max_length=None)
     assert unset == BytesFormat() == STANDARD
-    assert BytesFormat(encoding="base64", max_length=0).read_bytes("") == b""
+    assert BytesFormat(encoding="base64", max_length=0).read("") == b""
     # A minimum of 0 is the minimum there is where none is set, and the same format.
     assert BytesFormat(min_length=0) == STANDARD
     assert STANDARD.min_length == 0
@@ -239,13 +239,13 @@ def test_each_option_judges_the_octets_and_names_the_first_it_breaks(
         ({"max_length": held + 1, "length": held + 1}, "LENGTH"),
     ):
         fmt = BytesFormat(encoding=encoding, **options)
-        assert fmt.try_read_bytes(text) is None
+        assert fmt.try_read(text) is None
         assert not fmt.is_valid(text)
         with pytest.raises(BytesConstraintError) as caught:
-            fmt.read_bytes(text)
+            fmt.read(text)
         assert (caught.value.constraint, caught.value.count) == (constraint, held)
     for options in ({"length": held}, {"min_length": held}, {"max_length": held}, {}):
-        assert len(BytesFormat(encoding=encoding, **options).read_bytes(text)) == held
+        assert len(BytesFormat(encoding=encoding, **options).read(text)) == held
 
 
 def test_the_default_maximum_is_16_mib_unless_a_length_is_set() -> None:
@@ -263,7 +263,7 @@ def test_the_default_maximum_is_16_mib_unless_a_length_is_set() -> None:
 
 def _write_refusal(fmt: BytesFormat, octets: Any) -> tuple[str, int, int | None] | None:
     try:
-        fmt.write_bytes(octets)
+        fmt.write(octets)
     except BytesConstraintError as error:
         return error.constraint, error.count, error.bound
     return None
@@ -278,23 +278,23 @@ def test_a_write_judges_a_number_of_octets_and_names_nothing_of_their_content() 
     assert _write_refusal(fmt, memoryview(b"abcde")) == ("MAX_LENGTH", 5, 4)
     # A view of items of 4 octets is judged by its octets.
     assert _write_refusal(fmt, memoryview(b"abcdefgh").cast("I")) == ("MAX_LENGTH", 8, 4)
-    assert not fmt.is_writable_bytes(memoryview(b"abcdefgh").cast("I"))
-    assert fmt.is_writable_bytes(memoryview(b"abcd").cast("I"))
+    assert not fmt.is_writable(memoryview(b"abcdefgh").cast("I"))
+    assert fmt.is_writable(memoryview(b"abcd").cast("I"))
     assert _write_refusal(BytesFormat(length=3), b"abc") is None
     assert _write_refusal(BytesFormat(length=3), b"ab") == ("LENGTH", 2, 3)
-    assert STANDARD.is_writable_bytes(b"x" * (16 * MIB))
+    assert STANDARD.is_writable(b"x" * (16 * MIB))
     assert _write_refusal(STANDARD, b"x" * (16 * MIB + 1)) == ("MAX_LENGTH", 16 * MIB + 1, 16 * MIB)
     assert _write_refusal(BytesFormat(length=20 * MIB), b"") == ("LENGTH", 0, 20 * MIB)
     wrong: Any
     for wrong in ("ab", None, 3, [1]):
         with pytest.raises(TypeError, match="the octets must be bytes"):
-            fmt.is_writable_bytes(wrong)
+            fmt.is_writable(wrong)
         with pytest.raises(TypeError, match="the octets must be bytes"):
-            fmt.write_bytes(wrong)
+            fmt.write(wrong)
 
 
 def test_the_standard_format_and_the_format_of_no_option_judge_alike() -> None:
-    assert STANDARD.read_bytes("TWFu") == BytesFormat(encoding="base64").read_bytes("TWFu")
+    assert STANDARD.read("TWFu") == BytesFormat(encoding="base64").read("TWFu")
     assert STANDARD.is_valid("TWFu") is BytesFormat().is_valid("TWFu")
     assert STANDARD is BytesFormat.STANDARD
     assert FORMATS["base64"] == STANDARD
@@ -313,21 +313,21 @@ def test_the_options_are_judged_before_the_length_and_before_any_character(encod
             ({"min_length": 1000}, "MIN_LENGTH"),
         ):
             with pytest.raises(BytesConstraintError) as caught:
-                BytesFormat(encoding=encoding, **options).read_bytes(text)
+                BytesFormat(encoding=encoding, **options).read(text)
             assert caught.value.constraint == constraint
     # Where the options admit it, the length is the next to be judged, and then the characters.
     with pytest.raises(BytesSyntaxError) as syntax:
-        BytesFormat(encoding=encoding).read_bytes("$" * (quantum + 1))
+        BytesFormat(encoding=encoding).read("$" * (quantum + 1))
     assert syntax.value.reason == "LENGTH"
     with pytest.raises(BytesSyntaxError) as syntax:
-        BytesFormat(encoding=encoding).read_bytes("$" * quantum)
+        BytesFormat(encoding=encoding).read("$" * quantum)
     assert syntax.value.reason == "CHARACTER"
 
 
 def test_the_count_is_the_code_points_less_the_padding() -> None:
     def counted(text: str, encoding: Any) -> int:
         with pytest.raises(BytesConstraintError) as caught:
-            BytesFormat(encoding=encoding, max_length=0).read_bytes(text)
+            BytesFormat(encoding=encoding, max_length=0).read(text)
         return caught.value.count
 
     # ``TW$=`` counts two. A character counts one however many octets of UTF-8 it takes, and so does
@@ -347,20 +347,16 @@ def test_the_count_is_the_code_points_less_the_padding() -> None:
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_a_maximum_of_0_is_shown_as_0_and_not_as_the_default(encoding: Any) -> None:
     with pytest.raises(BytesConstraintError) as caught:
-        BytesFormat(encoding=encoding, max_length=0).read_bytes(
-            "TWFu" if encoding != "base16" else "4d"
-        )
+        BytesFormat(encoding=encoding, max_length=0).read("TWFu" if encoding != "base16" else "4d")
     assert caught.value.constraint == "MAX_LENGTH"
     assert str(caught.value).endswith("more than max_length 0")
     # Where no maximum is set the message shows the default, and where a length is set it does not
     # speak of a maximum.
     with pytest.raises(BytesConstraintError) as default:
-        STANDARD.read_bytes("A" * (16 * MIB * 4 // 3 + 4))
+        STANDARD.read("A" * (16 * MIB * 4 // 3 + 4))
     assert str(default.value).endswith(f"more than max_length {16 * MIB}")
     with pytest.raises(BytesConstraintError) as exact:
-        BytesFormat(encoding=encoding, length=0).read_bytes(
-            "TWFu" if encoding != "base16" else "4d"
-        )
+        BytesFormat(encoding=encoding, length=0).read("TWFu" if encoding != "base16" else "4d")
     assert exact.value.constraint == "LENGTH"
     assert str(exact.value).endswith("and length is 0")
 
@@ -374,14 +370,14 @@ def test_a_part_of_no_characters_is_a_text_that_is_valid_and_reads_to_no_octets(
     assert plain.is_valid("TWFu", 4) is True
     assert plain.is_valid("TWFu", 0, 0) is True
     assert plain.is_valid("") is True
-    assert plain.read_bytes("TWFu", 4) == b""
+    assert plain.read("TWFu", 4) == b""
     fmt = BytesFormat(encoding=encoding)
     assert fmt.is_valid("TWFu", 4) is True
-    assert fmt.try_read_bytes("TWFu", 4) == b""
-    assert fmt.try_read_bytes("TWFu", 4) is not None
+    assert fmt.try_read("TWFu", 4) == b""
+    assert fmt.try_read("TWFu", 4) is not None
     # And a format that wants an octet refuses it, and says why.
     wanting = BytesFormat(encoding=encoding, min_length=1)
     assert wanting.is_valid("TWFu", 4) is False
-    assert wanting.try_read_bytes("TWFu", 4) is None
+    assert wanting.try_read("TWFu", 4) is None
     # A text that is no text is not valid, and a text of the other encoding is not.
     assert plain.is_valid("T$Fu") is False

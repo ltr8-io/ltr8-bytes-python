@@ -16,7 +16,7 @@ from tests import FORMATS
 
 def _refused(text: str, encoding: str) -> tuple[str, int | None]:
     with pytest.raises(BytesSyntaxError) as caught:
-        FORMATS[encoding].read_bytes(text)
+        FORMATS[encoding].read(text)
     return caught.value.reason, caught.value.index
 
 
@@ -90,14 +90,14 @@ def test_a_refusal_leaves_no_cycle_for_the_collector() -> None:
     try:
         for _ in range(500):
             for fmt in (FORMATS["base64"], FORMATS["base32"]):
-                for read in (fmt.read_bytes, fmt.try_read_bytes, fmt.write_str):
+                for read in (fmt.read, fmt.try_read, fmt.write_str):
                     with contextlib.suppress(BytesParserError):
                         read("AAA$")
                 with contextlib.suppress(BytesParserError):
-                    fmt.read_bytes(b"A\xff")
-            BytesFormat(encoding="base16", length=1).try_read_bytes("AAAA")
+                    fmt.read(b"A\xff")
+            BytesFormat(encoding="base16", length=1).try_read("AAAA")
             with contextlib.suppress(BytesParserError):
-                BytesFormat(encoding="base16", length=1).read_bytes("AAAA")
+                BytesFormat(encoding="base16", length=1).read("AAAA")
         assert gc.collect() == 0
     finally:
         gc.enable()

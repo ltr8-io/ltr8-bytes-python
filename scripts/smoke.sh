@@ -48,24 +48,24 @@ if not installed.is_relative_to(pathlib.Path(sys.prefix).resolve()):
     sys.exit(f"imported from {installed}, not from the environment")
 
 STANDARD = BytesFormat.STANDARD
-if STANDARD.read_bytes("Zm9vYg==") != b"foob" or STANDARD.read_bytes(b"Zm9vYg==") != b"foob":
+if STANDARD.read("Zm9vYg==") != b"foob" or STANDARD.read(b"Zm9vYg==") != b"foob":
     sys.exit("wrong octets")
-if BytesFormat(encoding="base32").write_bytes(b"foob") != "MZXW6YQ=":
+if BytesFormat(encoding="base32").write(b"foob") != "MZXW6YQ=":
     sys.exit("wrong text")
 if not BytesFormat(encoding="base16", length=2).is_valid("beef"):
     sys.exit("two octets were refused")
-if BytesFormat(allow_missing_padding=True).read_bytes("Zm9vYg") != b"foob":
+if BytesFormat(allow_missing_padding=True).read("Zm9vYg") != b"foob":
     sys.exit("a text short of its padding was not read")
 # The count of octets beyond ASCII is made by ltr8-unicode-units, which is installed beside it.
 try:
-    BytesFormat(length=9).read_bytes("\u00e9AAA".encode())
+    BytesFormat(length=9).read("\u00e9AAA".encode())
 except ValueError as error:
     if error.args[1:] != ("LENGTH", 3, 9):
         sys.exit(f"refused with {error.args[1:]}")
 else:
     sys.exit("octets of a wrong count were not refused")
 try:
-    STANDARD.read_bytes("Zm9vYg=")
+    STANDARD.read("Zm9vYg=")
 except BytesSyntaxError as error:
     if (error.reason, error.index) != ("LENGTH", None):
         sys.exit(f"refused for {error.reason} at {error.index}")

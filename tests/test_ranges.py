@@ -35,28 +35,28 @@ def _answer(read: Any, *arguments: Any) -> tuple[object, ...]:
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_reads_a_part_by_place_or_by_name(encoding: Any) -> None:
     fmt = FORMATS[encoding]
-    text = fmt.write_bytes(OCTETS)
+    text = fmt.write(OCTETS)
     for document in ("id: " + text + ";", ("id: " + text + ";").encode()):
         end = 4 + len(text)
-        assert fmt.read_bytes(document, 4, end) == OCTETS
-        assert fmt.read_bytes(document, pos=4, endpos=end) == OCTETS
+        assert fmt.read(document, 4, end) == OCTETS
+        assert fmt.read(document, pos=4, endpos=end) == OCTETS
         assert fmt.read_str(document, 4, end) == text
         assert fmt.read_value(document, bytearray, 4, end) == bytearray(OCTETS)
         assert fmt.is_valid(document, 4, end)
         assert not fmt.is_valid(document, 4)
         assert not fmt.is_valid(document)
-        assert fmt.try_read_bytes(document, 4) is None
+        assert fmt.try_read(document, 4) is None
         assert fmt.try_read_str(document, 4) is None
         assert fmt.try_read_value(document, bytearray, 4) is None
-    assert fmt.read_bytes("= " + text, 2) == OCTETS
-    assert fmt.read_bytes(text + ";", endpos=len(text)) == OCTETS
-    assert fmt.read_bytes(bytearray(b"= " + text.encode()), 2) == OCTETS
+    assert fmt.read("= " + text, 2) == OCTETS
+    assert fmt.read(text + ";", endpos=len(text)) == OCTETS
+    assert fmt.read(bytearray(b"= " + text.encode()), 2) == OCTETS
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_what_stands_around_a_part_changes_no_answer(encoding: Any) -> None:
     fmt = FORMATS[encoding]
-    text = fmt.write_bytes(OCTETS)
+    text = fmt.write(OCTETS)
     broken = text[:9] + "$" + text[10:]
     exact = BytesFormat(encoding=encoding, length=len(OCTETS))
     short = BytesFormat(encoding=encoding, max_length=len(OCTETS) - 1)
@@ -73,12 +73,12 @@ def test_what_stands_around_a_part_changes_no_answer(encoding: Any) -> None:
         ):
             document = before + body + after
             end = start + len(body)
-            assert _answer(fmt.read_bytes, document, start, end) == expected
-            assert _answer(exact.read_bytes, document, start, end) == expected
+            assert _answer(fmt.read, document, start, end) == expected
+            assert _answer(exact.read, document, start, end) == expected
         document = before + body_of(text) + after
         end = start + len(text)
         # The options hold the part alone: its octets, and not those of what stands around it.
-        assert _answer(short.read_bytes, document, start, end) == (
+        assert _answer(short.read, document, start, end) == (
             "constraint",
             "MAX_LENGTH",
             len(OCTETS),
@@ -92,10 +92,10 @@ def test_an_index_counts_from_the_start_of_the_text_in_code_points_or_octets(
     before = "\U000000e9" * 3 + "\U0001f600" + " "
     start = len(before)
     fmt = FORMATS[encoding]
-    text = fmt.write_bytes(OCTETS)
+    text = fmt.write(OCTETS)
     for position in (0, 7, len(text) - 1):
         damaged = text[:position] + "\U0001f600" + text[position + 1 :]
-        for read in (fmt.read_bytes, BytesFormat(encoding=encoding).read_str):
+        for read in (fmt.read, BytesFormat(encoding=encoding).read_str):
             assert _answer(read, before + damaged, start) == (
                 "syntax",
                 "CHARACTER",
@@ -119,17 +119,17 @@ def test_an_index_counts_from_the_start_of_the_text_in_code_points_or_octets(
 
 def test_the_end_of_a_part_ends_a_run_of_padding() -> None:
     # The part ends where ``endpos`` says, and the padding after it is not a part of it.
-    assert STANDARD.read_bytes("TWE=====", 0, 4) == b"Ma"
-    assert FORMATS["base32"].read_bytes("AAAAAAA=======", 0, 8) == b"\x00" * 4
-    assert STANDARD.read_bytes("xxMQ==", 2) == b"1"
-    assert STANDARD.read_bytes(b"xxMQ==", 2) == b"1"
+    assert STANDARD.read("TWE=====", 0, 4) == b"Ma"
+    assert FORMATS["base32"].read("AAAAAAA=======", 0, 8) == b"\x00" * 4
+    assert STANDARD.read("xxMQ==", 2) == b"1"
+    assert STANDARD.read(b"xxMQ==", 2) == b"1"
     for text in ("xxMQ==yy", b"xxMQ==yy"):
         with pytest.raises(BytesSyntaxError) as caught:
-            STANDARD.read_bytes(text, 2)
+            STANDARD.read(text, 2)
         assert (caught.value.reason, caught.value.index) == ("LENGTH", None)
     for text in ("xxMQ==yyyy", b"xxMQ==yyyy"):
         with pytest.raises(BytesSyntaxError) as caught:
-            STANDARD.read_bytes(text, 2)
+            STANDARD.read(text, 2)
         assert (caught.value.reason, caught.value.index) == ("TRAILING", 6)
 
 
@@ -142,11 +142,11 @@ def test_holds_both_to_the_text_as_re_does() -> None:
             empty = max(min(endpos, 4), pos, 0) == max(pos, 0)
             for given in (text, text.encode(), bytearray(text.encode())):
                 assert STANDARD.is_valid(given, pos, endpos) is expected or empty, (pos, endpos)
-    assert STANDARD.read_bytes(text, 4, 2) == b""
-    assert STANDARD.read_bytes(text, 9, 9) == b""
-    assert STANDARD.read_bytes(text, -9, 99) == b"Man"
-    assert STANDARD.read_bytes(b"TWFu", 4, 2) == b""
-    assert STANDARD.read_bytes(b"TWFu", -9, 99) == b"Man"
+    assert STANDARD.read(text, 4, 2) == b""
+    assert STANDARD.read(text, 9, 9) == b""
+    assert STANDARD.read(text, -9, 99) == b"Man"
+    assert STANDARD.read(b"TWFu", 4, 2) == b""
+    assert STANDARD.read(b"TWFu", -9, 99) == b"Man"
 
 
 def test_holds_an_index_too_large_to_hold_to_the_text_where_re_raises() -> None:
@@ -154,12 +154,12 @@ def test_holds_an_index_too_large_to_hold_to_the_text_where_re_raises() -> None:
     with pytest.raises(OverflowError):
         re.compile("a").match("a", large)
     for text in ("TWFu", b"TWFu"):
-        assert STANDARD.read_bytes(text, -large, large) == b"Man"
-        assert BytesFormat().read_bytes(text, -large) == b"Man"
-        assert STANDARD.read_bytes(text, large, large) == b""
-        assert STANDARD.read_bytes(text, large, 0) == b""
-        assert STANDARD.read_bytes(text, 0, -large) == b""
-        assert STANDARD.try_read_bytes(text, 2, large) is None
+        assert STANDARD.read(text, -large, large) == b"Man"
+        assert BytesFormat().read(text, -large) == b"Man"
+        assert STANDARD.read(text, large, large) == b""
+        assert STANDARD.read(text, large, 0) == b""
+        assert STANDARD.read(text, 0, -large) == b""
+        assert STANDARD.try_read(text, 2, large) is None
         assert not STANDARD.is_valid(text, 1)
 
 
@@ -167,8 +167,8 @@ def test_holds_an_index_too_large_to_hold_to_the_text_where_re_raises() -> None:
 def test_takes_an_index_alone(wrong: Any) -> None:
     fmt = STANDARD
     reads = (
-        fmt.read_bytes,
-        fmt.try_read_bytes,
+        fmt.read,
+        fmt.try_read,
         fmt.is_valid,
         fmt.read_str,
         fmt.try_read_str,
@@ -198,9 +198,9 @@ def test_copies_nothing_of_the_rest(kind: Any) -> None:
         # before the part, or after it, would copy the document in two of the three.
         for unit in [*range(200), *range(50_000, 50_200), *range(99_800, 100_000)]:
             place = 1 + 17 * unit
-            assert fmt.read_bytes(document, place, place + 16) == b"Man" * 4
-            assert fmt.try_read_bytes(document, place, place + 15) is None
-            assert fmt.try_read_bytes(document, place, place + 17) is None
+            assert fmt.read(document, place, place + 16) == b"Man" * 4
+            assert fmt.try_read(document, place, place + 15) is None
+            assert fmt.try_read(document, place, place + 17) is None
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()

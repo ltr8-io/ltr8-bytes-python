@@ -153,7 +153,7 @@ def _reads(case: Case) -> Iterator[tuple[str, Read, Read, Read]]:
         made.insert(0, BytesFormat.STANDARD)
     for number, fmt in enumerate(made):
         name = "format" if number == len(made) - 1 else "STANDARD"
-        yield f"{name}.read_bytes", fmt.read_bytes, fmt.try_read_bytes, fmt.is_valid
+        yield f"{name}.read", fmt.read, fmt.try_read, fmt.is_valid
         yield f"{name}.read_value", *_through_value(fmt)
         yield f"{name}.read_str", *_through_str(fmt)
 
@@ -194,7 +194,7 @@ def _through_str(fmt: BytesFormat) -> tuple[Read, Read, Read]:
         expected = part if isinstance(part, str) else bytes(part).decode("ascii")
         if read != expected or type(read) is not str:
             raise AssertionError(f"read_str answered {read!a}, and not the text as given")
-        return fmt.read_bytes(text, pos, endpos)
+        return fmt.read(text, pos, endpos)
 
     def read(text: Text, pos: int, endpos: int) -> bytes | None:
         return given(text, pos, endpos, fmt.read_str(text, pos, endpos))
@@ -320,7 +320,7 @@ def _judge_accepted(case: Case, accepted: Accepted) -> list[str]:
     for kind in (bytes, bytearray, memoryview):
         given = kind(octets)
         writes: list[tuple[str, Callable[[Any], str]]] = [
-            ("write_bytes", fmt.write_bytes),
+            ("write", fmt.write),
             ("write_value", fmt.write_value),
         ]
         for name, write in writes:
@@ -330,10 +330,10 @@ def _judge_accepted(case: Case, accepted: Accepted) -> list[str]:
                 written = error
             if written != accepted.written:
                 failures.append(f"written: {name} of {kind.__name__}: {written!a}")
-    if not (fmt.is_writable_bytes(octets) and fmt.is_writable_value(bytearray(octets))):
+    if not (fmt.is_writable(octets) and fmt.is_writable_value(bytearray(octets))):
         failures.append("written: is_writable answers False")
     # The text written is read again, under the case's options.
-    again = fmt.try_read_bytes(accepted.written or "")
+    again = fmt.try_read(accepted.written or "")
     if again != octets:
         failures.append(f"again: the written text is read as {again!r}")
     return failures
@@ -348,23 +348,23 @@ def _judge_broken(case: Case, broken: Broken) -> list[str]:
     if not _is_of_the_encoding(case):
         return []
     unbounded = {k: v for k, v in case.options.items() if k not in _BOUNDS}
-    read = _format(case, unbounded | {"max_length": 134_217_728}).read_bytes(
+    read = _format(case, unbounded | {"max_length": 134_217_728}).read(
         case.text if case.text is not None else case.octets or b""
     )
     JUDGEMENTS[case.id] += 1
     fmt = _format(case)
     stated = broken.constraint.upper()
     try:
-        fmt.write_bytes(read)
+        fmt.write(read)
     except BytesConstraintError as error:
         asked: object = error.constraint
     except Exception as error:  # whatever else is raised fails the case, and not the run
         asked = repr(error)
     else:
         asked = None
-    failures = [] if asked == stated else [f"judged: write_bytes: {asked}, and not {stated}"]
-    if fmt.is_writable_bytes(read):
-        failures.append("judged: is_writable_bytes answers True")
+    failures = [] if asked == stated else [f"judged: write: {asked}, and not {stated}"]
+    if fmt.is_writable(read):
+        failures.append("judged: is_writable answers True")
     return failures
 
 

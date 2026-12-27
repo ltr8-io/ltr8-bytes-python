@@ -34,11 +34,11 @@ language's.
 from ltr8.bytes import BytesFormat
 
 STANDARD = BytesFormat.STANDARD
-STANDARD.read_bytes("Zm9vYmFy")  # b'foobar'
-BytesFormat(encoding="base32").read_bytes("MZXW6YTBOI======")  # b'foobar'
-BytesFormat(encoding="base16").write_bytes(b"foobar")  # '666f6f626172'
-BytesFormat(encoding="base64url").write_bytes(b"fooba")  # 'Zm9vYmE='
-STANDARD.read_bytes(b"Zm9vYmFy")  # b'foobar'
+STANDARD.read("Zm9vYmFy")  # b'foobar'
+BytesFormat(encoding="base32").read("MZXW6YTBOI======")  # b'foobar'
+BytesFormat(encoding="base16").write(b"foobar")  # '666f6f626172'
+BytesFormat(encoding="base64url").write(b"fooba")  # 'Zm9vYmE='
+STANDARD.read(b"Zm9vYmFy")  # b'foobar'
 ```
 
 A text that is refused raises a `ValueError` that says why and where. The message holds no
@@ -48,7 +48,7 @@ character of the text:
 from ltr8.bytes import BytesSyntaxError
 
 try:
-    STANDARD.read_bytes("Zm9v\nYmF")
+    STANDARD.read("Zm9v\nYmF")
 except BytesSyntaxError as error:
     error.reason  # 'CHARACTER'
     error.index  # 4
@@ -57,12 +57,12 @@ except BytesSyntaxError as error:
 
 Beside each read is one whose name begins `try_`, which answers `None` where it refuses, and
 `is_valid`, which answers whether. Neither raises, nor calls a refusal. The empty text is no
-refusal: it is no octets, `b""`, which is false, so test the answer of `try_read_bytes` with
+refusal: it is no octets, `b""`, which is false, so test the answer of `try_read` with
 `is None`:
 
 ```python
-STANDARD.try_read_bytes("Zm9vYmF")  # None
-STANDARD.try_read_bytes("")  # b''
+STANDARD.try_read("Zm9vYmF")  # None
+STANDARD.try_read("")  # b''
 STANDARD.is_valid("Zm9v YmFy")  # False
 ```
 
@@ -73,13 +73,13 @@ character, naming the option. A write is held to them as a read is:
 from ltr8.bytes import BytesConstraintError
 
 short = BytesFormat(encoding="base16", min_length=2, max_length=4)
-short.read_bytes("beef")  # b'\xbe\xef'
+short.read("beef")  # b'\xbe\xef'
 try:
-    short.read_bytes("be")
+    short.read("be")
 except BytesConstraintError as error:
     error.constraint  # 'MIN_LENGTH'
     error.count  # 1
-short.is_writable_bytes(b"\x00" * 5)  # False
+short.is_writable(b"\x00" * 5)  # False
 ```
 
 `allow_missing_padding` reads a text of base64 or base64url whose last quantum lacks its padding,
@@ -87,8 +87,8 @@ as RFC 9651 and RFC 7515 write it. A write pads always:
 
 ```python
 unpadded = BytesFormat(encoding="base64url", allow_missing_padding=True)
-unpadded.read_bytes("Zm9vYmE")  # b'fooba'
-unpadded.write_bytes(b"fooba")  # 'Zm9vYmE='
+unpadded.read("Zm9vYmE")  # b'fooba'
+unpadded.write(b"fooba")  # 'Zm9vYmE='
 ```
 
 A read can make a value of the caller's own, by a function handed the octets once the whole text is
@@ -110,7 +110,7 @@ class Refusal:
 
 mine = BytesFormat(max_length=4, read_refusal=Refusal())
 try:
-    mine.read_bytes("Zm9vYmFy")
+    mine.read("Zm9vYmFy")
 except ValueError as error:
     str(error)  # '6 octets, over 4'
 ```
@@ -128,13 +128,13 @@ arguments are positional only, and each option is by keyword.
 | A format, made from options                            | `BytesFormat(*, encoding="base64", length=None, min_length=None, max_length=None, allow_missing_padding=False, read_refusal=None, write_refusal=None)` |
 | The format of base64 and no option                     | `BytesFormat.STANDARD`                                        |
 | What holds in a format                                 | `fmt.encoding`, `fmt.length`, `fmt.min_length`, `fmt.max_length`, `fmt.allow_missing_padding` |
-| Read the octets, and raise a refusal                   | `fmt.read_bytes(text, /, pos=0, endpos=sys.maxsize)`          |
+| Read the octets, and raise a refusal                   | `fmt.read(text, /, pos=0, endpos=sys.maxsize)`          |
 | Read the text as it is given, judged                   | `fmt.read_str(text, /, pos=0, endpos=sys.maxsize)`, a `str`   |
 | Read a value of the caller's, from the octets          | `fmt.read_value(text, value, /, pos=0, endpos=sys.maxsize)`   |
-| Each read, with `None` in place of a refusal           | `fmt.try_read_bytes`, `try_read_str`, `try_read_value`        |
+| Each read, with `None` in place of a refusal           | `fmt.try_read`, `try_read_str`, `try_read_value`        |
 | Whether a text is read                                 | `fmt.is_valid(text, /, pos=0, endpos=sys.maxsize)`, which reads the text and drops the octets |
-| Write octets, or a text as given                       | `fmt.write_bytes(octets, /)`, `write_value(octets, /)`, `write_str(text, /)`, each a `str` |
-| Whether each write writes                              | `fmt.is_writable_bytes`, `is_writable_value`, `is_writable_str` |
+| Write octets, or a text as given                       | `fmt.write(octets, /)`, `write_value(octets, /)`, `write_str(text, /)`, each a `str` |
+| Whether each write writes                              | `fmt.is_writable`, `is_writable_value`, `is_writable_str` |
 | A refusal of the caller's own                          | `BytesFormat.ReadRefusal`, `BytesFormat.WriteRefusal`, the methods each needs |
 | The library's refusals                                 | `BytesFormat.DEFAULT_READ_REFUSAL`, `DEFAULT_WRITE_REFUSAL`   |
 | A text that is not of the encoding                     | `BytesSyntaxError`: `reason`, `index`                         |
@@ -160,12 +160,12 @@ since every octet has a text.
 
 | 1.0.0                                               | Now                                                             |
 | --------------------------------------------------- | --------------------------------------------------------------- |
-| `parse_bytes(text, encoding, ...)`                  | `BytesFormat(encoding=encoding).read_bytes(text, ...)`          |
-| `try_parse_bytes`, `is_valid_bytes`                 | `fmt.try_read_bytes`, `fmt.is_valid`                            |
-| `bytes_text(octets, encoding)`                      | `BytesFormat(encoding=encoding).write_bytes(octets)`, held to the format's bounds |
+| `parse_bytes(text, encoding, ...)`                  | `BytesFormat(encoding=encoding).read(text, ...)`          |
+| `try_parse_bytes`, `is_valid_bytes`                 | `fmt.try_read`, `fmt.is_valid`                            |
+| `bytes_text(octets, encoding)`                      | `BytesFormat(encoding=encoding).write(octets)`, held to the format's bounds |
 | `BytesParser(encoding, length=..., ...)`            | `BytesFormat(encoding=encoding, length=..., ...)`               |
-| `parser.parse`, `try_parse`, `is_valid`             | `fmt.read_bytes`, `try_read_bytes`, `is_valid`                  |
-| `parser.violation(octets)`                          | `fmt.is_writable_bytes(octets)`, and the `constraint` of the refused `write_bytes` |
+| `parser.parse`, `try_parse`, `is_valid`             | `fmt.read`, `try_read`, `is_valid`                  |
+| `parser.violation(octets)`                          | `fmt.is_writable(octets)`, and the `constraint` of the refused `write` |
 
 ## Conformance to RFC 4648
 
@@ -187,9 +187,9 @@ of it is read. The limits are the library's own, and RFC 4648 sets none.
 
 - **A text over the default is refused** with a `BytesConstraintError`, whose `constraint` is
   `'MAX_LENGTH'` and whose `count` is the octets it would hold, and not with a `BytesSyntaxError`:
-  the text is not malformed, the library declines it. `read_bytes` raises the two apart.
-  `try_read_bytes` and `is_valid` answer `None` and `False` for both, so a caller who wants to tell
-  them apart reads with `read_bytes`. The message says octets: `the text holds 16777218
+  the text is not malformed, the library declines it. `read` raises the two apart.
+  `try_read` and `is_valid` answer `None` and `False` for both, so a caller who wants to tell
+  them apart reads with `read`. The message says octets: `the text holds 16777218
   octets, more than max_length 16777216`.
 - **A caller raises the limit** with a format, to 128 MiB at most:
 
@@ -226,12 +226,12 @@ Measured by `scripts/measure.py`, in one run on one machine. No test of the libr
 
 | One read, 16 MiB of octets            | base64 | base64url | base32 | base16 |
 | ------------------------------------- | -----: | --------: | -----: | -----: |
-| Python 3.11, `read_bytes`             | 36 ms  | 50 ms     | 47 ms  | 7 ms   |
-| Python 3.11, `try_read_bytes`         | 44 ms  | 58 ms     | 56 ms  | 20 ms  |
-| Python 3.11, `read_bytes` of octets   | 39 ms  | 52 ms     | 51 ms  | 11 ms  |
-| Python 3.15, `read_bytes`             | 4 ms   | 14 ms     | 57 ms  | 14 ms  |
-| Python 3.15, `try_read_bytes`         | 18 ms  | 27 ms     | 73 ms  | 34 ms  |
-| Python 3.15, `read_bytes` of octets   | 7 ms   | 16 ms     | 60 ms  | 18 ms  |
+| Python 3.11, `read`                   | 36 ms  | 50 ms     | 47 ms  | 7 ms   |
+| Python 3.11, `try_read`               | 44 ms  | 58 ms     | 56 ms  | 20 ms  |
+| Python 3.11, `read` of octets         | 39 ms  | 52 ms     | 51 ms  | 11 ms  |
+| Python 3.15, `read`                   | 4 ms   | 14 ms     | 57 ms  | 14 ms  |
+| Python 3.15, `try_read`               | 18 ms  | 27 ms     | 73 ms  | 34 ms  |
+| Python 3.15, `read` of octets         | 7 ms   | 16 ms     | 60 ms  | 18 ms  |
 | Memory beyond the text                | 1.00 x the octets | 2.02 x | 2.08 x | 1.00 x |
 | Memory beyond the text, of octets     | 2.33 x | 3.35 x    | 3.68 x | 3.00 x |
 
@@ -303,13 +303,13 @@ times as much, and either next to nothing where an ASCII text's size refuses it:
 
   ```python
   document = "id=Zm9vYmFy;"
-  STANDARD.read_bytes(document, 3, 11)  # b'foobar'
-  STANDARD.try_read_bytes(document, 3)  # None
+  STANDARD.read(document, 3, 11)  # b'foobar'
+  STANDARD.try_read(document, 3)  # None
   ```
 
 - **Writing pads always**, writes base32 in upper case and base16 in lower case. RFC 4648 section 8
   writes base16 in upper case; the lower case is the project's choice, and `bytes.hex()` is the
-  same. `write_bytes` takes `bytes`, `bytearray` and a `memoryview` of any layout, as the bytes it
+  same. `write` takes `bytes`, `bytearray` and a `memoryview` of any layout, as the bytes it
   holds, and a `str` is a `TypeError`. `write_str` answers the text as given, where the format
   reads it, and refuses it as the read would.
 - **A list of options admits what it holds**: an option is unset where it is `None`, and a 0 is a

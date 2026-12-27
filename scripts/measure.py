@@ -83,24 +83,22 @@ def row(label: str, size: int, run: Callable[[], object], octets: int | None = N
 def reads(encoding: BytesEncoding, count: int, label: str) -> None:
     text = zeros_text(encoding, count)
     fmt = BytesFormat(encoding=encoding, max_length=128 * MIB)
-    row(f"read {encoding} {label}", len(text), partial(fmt.read_bytes, text), count)
+    row(f"read {encoding} {label}", len(text), partial(fmt.read, text), count)
     if count == 16 * MIB:
-        row(f"try_read {encoding} {label}", len(text), partial(fmt.try_read_bytes, text), count)
+        row(f"try_read {encoding} {label}", len(text), partial(fmt.try_read, text), count)
         octets = text.encode()
-        row(
-            f"read {encoding} {label}, of octets", len(text), partial(fmt.read_bytes, octets), count
-        )
+        row(f"read {encoding} {label}, of octets", len(text), partial(fmt.read, octets), count)
 
 
 def writes(encoding: BytesEncoding, count: int, label: str) -> None:
     octets = bytes(count)
     size = len(zeros_text(encoding, count))
     fmt = BytesFormat(encoding=encoding)
-    row(f"write {encoding} {label}", size, partial(fmt.write_bytes, octets))
+    row(f"write {encoding} {label}", size, partial(fmt.write, octets))
 
 
 def refused_for_size(label: str, text: str | bytes, encoding: BytesEncoding) -> None:
-    row(label, len(text), partial(BytesFormat(encoding=encoding).read_bytes, text))
+    row(label, len(text), partial(BytesFormat(encoding=encoding).read, text))
 
 
 def refused_at_the_end(encoding: BytesEncoding) -> None:
@@ -108,8 +106,8 @@ def refused_at_the_end(encoding: BytesEncoding) -> None:
     text = zeros_text(encoding, 16 * MIB - 16 * MIB % octets)
     text = text[:-characters] + "$" * characters
     fmt = BytesFormat(encoding=encoding)
-    row(f"{encoding}, a character at the end", len(text), partial(fmt.read_bytes, text))
-    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read_bytes, text))
+    row(f"{encoding}, a character at the end", len(text), partial(fmt.read, text))
+    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read, text))
 
 
 def refused_in_the_middle(encoding: BytesEncoding) -> None:
@@ -118,12 +116,12 @@ def refused_in_the_middle(encoding: BytesEncoding) -> None:
     text = text[:middle] + "=" + text[middle + 1 :]
     fmt = BytesFormat(encoding=encoding)
     try:
-        fmt.read_bytes(text)
+        fmt.read(text)
     except BytesSyntaxError as error:
         reason = error.reason
     label = f"{encoding}, a = in the middle ({reason})"
-    row(label, len(text), partial(fmt.read_bytes, text))
-    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read_bytes, text))
+    row(label, len(text), partial(fmt.read, text))
+    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read, text))
 
 
 def main() -> None:

@@ -19,11 +19,11 @@ What it gains:
 - `BytesFormat`: one immutable object that reads octets from a text and writes them, made by its
   constructor with the keywords `encoding`, `'base64'` where it is not given, `length`,
   `min_length`, `max_length`, `allow_missing_padding`, `read_refusal` and `write_refusal`.
-  `BytesFormat.STANDARD` is base64 of no other option. Its reads are `read_bytes`, `read_str`, the
+  `BytesFormat.STANDARD` is base64 of no other option. Its reads are `read`, `read_str`, the
   text as given, and `read_value`, a value of the caller's made from the octets, each with a `try_`
   beside it and `is_valid`, each of a text and of a range of one by `pos` and `endpos`. Its writes
-  are `write_bytes`, `write_value` and `write_str`, each answering a `str`, with
-  `is_writable_bytes`, `is_writable_value` and `is_writable_str`, true exactly where the write
+  are `write`, `write_value` and `write_str`, each answering a `str`, with
+  `is_writable`, `is_writable_value` and `is_writable_str`, true exactly where the write
   would write.
 - A read takes octets as well as a `str`: `bytes`, a `bytearray` or a `memoryview` of bytes, read
   in place, its index counting octets. An octet beyond ASCII is outside every alphabet, and the
@@ -42,8 +42,8 @@ What it gains:
 What it must change:
 
 - Each removed call becomes a call on a format, and the README's table gives the one for each.
-  `parser.violation(octets)` is `is_writable_bytes`, and the constraint of the refused
-  `write_bytes`.
+  `parser.violation(octets)` is `is_writable`, and the constraint of the refused
+  `write`.
 - A write is held to the format's bounds, as a read is, so `STANDARD` refuses to write more than
   16 MiB of octets, with a `BytesConstraintError`. `bytes_text` wrote any number.
 - Where `length` is set and `max_length` is not, the maximum is 128 MiB, judged before the length

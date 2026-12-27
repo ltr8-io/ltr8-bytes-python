@@ -40,7 +40,7 @@ MISSING: dict[str, Any] = {"allow_missing_padding": True}
 def _ask(encoding: str, text: str | bytes, **options: Any) -> tuple[object, ...]:
     fmt = BytesFormat(encoding=encoding, **options)  # type: ignore[arg-type]
     try:
-        return ("ok", fmt.read_bytes(text))
+        return ("ok", fmt.read(text))
     except BytesSyntaxError as error:
         return ("syntax", error.reason, error.index)
     except BytesConstraintError as error:
@@ -52,10 +52,10 @@ def _holds(encoding: str, text: str | bytes, **options: Any) -> None:
     assert _ask(encoding, text, **options) == wanted, (encoding, text, options)
     fmt = BytesFormat(encoding=encoding, **options)  # type: ignore[arg-type]
     assert fmt.is_valid(text) is (wanted[0] == "ok")
-    assert fmt.try_read_bytes(text) == (wanted[1] if wanted[0] == "ok" else None)
+    assert fmt.try_read(text) == (wanted[1] if wanted[0] == "ok" else None)
     if not options:
         assert FORMATS[encoding].is_valid(text) is (wanted[0] == "ok")
-        assert FORMATS[encoding].try_read_bytes(text) == (wanted[1] if wanted[0] == "ok" else None)
+        assert FORMATS[encoding].try_read(text) == (wanted[1] if wanted[0] == "ok" else None)
     # The text's UTF-8 is read as the text, by the second reading of octets.
     if isinstance(text, str) and not any(0xD800 <= ord(c) < 0xE000 for c in text):
         _holds(encoding, text.encode(), **options)
@@ -128,9 +128,9 @@ def test_random_octets_their_text_read_back_and_damaged(encoding: str) -> None:
     random_ = random.Random(4648)
     for _ in range(4_000):
         octets = random_.randbytes(random_.randrange(0, 70))
-        text = FORMATS[encoding].write_bytes(octets)
+        text = FORMATS[encoding].write(octets)
         assert text == reference.write(encoding, octets)
-        assert FORMATS[encoding].read_bytes(text) == octets
+        assert FORMATS[encoding].read(text) == octets
         assert _ask(encoding, text) == ("ok", octets)
         for _ in range(3):
             _holds(encoding, _mutated(random_, encoding, text))
@@ -142,7 +142,7 @@ def test_random_octets_their_text_read_back_and_damaged(encoding: str) -> None:
             _holds(encoding, text, **MISSING)
             _holds(encoding, text.rstrip("="), **MISSING)
             assert (
-                BytesFormat(encoding=encoding, allow_missing_padding=True).read_bytes(  # type: ignore[arg-type]
+                BytesFormat(encoding=encoding, allow_missing_padding=True).read(  # type: ignore[arg-type]
                     text.rstrip("=")
                 )
                 == octets
@@ -175,7 +175,7 @@ def test_trailing_bits_are_read_and_dropped_and_written_as_zero(encoding: str) -
             other = body[:-1] + replacement + canonical[len(body) :]
             wanted = reference.read(encoding, other)
             assert wanted[0] == "ok"
-            assert FORMATS[encoding].read_bytes(other) == wanted[1]
+            assert FORMATS[encoding].read(other) == wanted[1]
             assert len(wanted[1]) == len(octets)
     assert alphabet is None or alphabet.startswith("0123")
 
@@ -184,12 +184,12 @@ def test_the_standard_library_agrees_on_what_it_reads_rightly() -> None:
     random_ = random.Random(1)
     for _ in range(2_000):
         octets = random_.randbytes(random_.randrange(0, 50))
-        assert FORMATS["base64"].read_bytes(base64.b64encode(octets).decode()) == octets
-        assert FORMATS["base64url"].read_bytes(base64.urlsafe_b64encode(octets).decode()) == octets
-        assert FORMATS["base32"].read_bytes(base64.b32encode(octets).decode()) == octets
-        assert FORMATS["base16"].read_bytes(base64.b16encode(octets).decode()) == octets
-        assert FORMATS["base16"].read_bytes(base64.b16encode(octets).decode().lower()) == octets
-        assert FORMATS["base64"].write_bytes(octets) == base64.b64encode(octets).decode()
-        assert FORMATS["base64url"].write_bytes(octets) == base64.urlsafe_b64encode(octets).decode()
-        assert FORMATS["base32"].write_bytes(octets) == base64.b32encode(octets).decode()
-        assert FORMATS["base16"].write_bytes(octets) == octets.hex()
+        assert FORMATS["base64"].read(base64.b64encode(octets).decode()) == octets
+        assert FORMATS["base64url"].read(base64.urlsafe_b64encode(octets).decode()) == octets
+        assert FORMATS["base32"].read(base64.b32encode(octets).decode()) == octets
+        assert FORMATS["base16"].read(base64.b16encode(octets).decode()) == octets
+        assert FORMATS["base16"].read(base64.b16encode(octets).decode().lower()) == octets
+        assert FORMATS["base64"].write(octets) == base64.b64encode(octets).decode()
+        assert FORMATS["base64url"].write(octets) == base64.urlsafe_b64encode(octets).decode()
+        assert FORMATS["base32"].write(octets) == base64.b32encode(octets).decode()
+        assert FORMATS["base16"].write(octets) == octets.hex()

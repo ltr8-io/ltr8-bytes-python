@@ -27,7 +27,7 @@ QUANTA = {"base64": "AAAA", "base64url": "AAAA", "base32": "AAAAAAAA", "base16":
 
 def _refusal(text: str | bytes | bytearray, encoding: Any) -> tuple[str, int | None]:
     with pytest.raises(BytesSyntaxError) as caught:
-        FORMATS[encoding].read_bytes(text)
+        FORMATS[encoding].read(text)
     return caught.value.reason, caught.value.index
 
 
@@ -54,25 +54,25 @@ def test_the_alphabets_are_the_standards() -> None:
     assert len(ALPHABETS["base32"]) == 32
     assert len(ALPHABETS["base16"]) == 22
     # Each encoding takes the characters of its own and refuses the other's.
-    assert FORMATS["base64"].read_bytes("+/+/") == b"\xfb\xff\xbf"
-    assert FORMATS["base64url"].read_bytes("-_-_") == b"\xfb\xff\xbf"
+    assert FORMATS["base64"].read("+/+/") == b"\xfb\xff\xbf"
+    assert FORMATS["base64url"].read("-_-_") == b"\xfb\xff\xbf"
     assert _refusal("-_-_", "base64") == ("CHARACTER", 0)
     assert _refusal("+/+/", "base64url") == ("CHARACTER", 0)
     assert _refusal("aaaaaaaa", "base32") == ("CHARACTER", 0)
     assert _refusal("AAAAAAA1", "base32") == ("CHARACTER", 7)
-    assert FORMATS["base16"].read_bytes("aAfF") == b"\xaa\xff"
+    assert FORMATS["base16"].read("aAfF") == b"\xaa\xff"
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_the_empty_text_is_no_octets_and_no_refusal(encoding: Any) -> None:
     fmt = FORMATS[encoding]
     for empty in ("", b"", bytearray(), memoryview(b"")):
-        assert fmt.read_bytes(empty) == b""
-        assert fmt.try_read_bytes(empty) == b""
-        assert fmt.try_read_bytes(empty) is not None
+        assert fmt.read(empty) == b""
+        assert fmt.try_read(empty) == b""
+        assert fmt.try_read(empty) is not None
         assert fmt.is_valid(empty)
         assert fmt.read_str(empty) == ""
-    assert fmt.write_bytes(b"") == ""
+    assert fmt.write(b"") == ""
     assert fmt.write_str("") == ""
 
 
@@ -112,15 +112,15 @@ def test_refuses_for_the_reason_and_the_index_the_contract_gives(
 ) -> None:
     fmt = FORMATS[encoding]
     assert _refusal(text, encoding) == (reason, index)
-    assert fmt.try_read_bytes(text) is None
+    assert fmt.try_read(text) is None
     assert not fmt.is_valid(text)
-    assert BytesFormat(encoding=encoding).try_read_bytes(text) is None
+    assert BytesFormat(encoding=encoding).try_read(text) is None
     # Its UTF-8, where there is one, is refused for the same, an index counting octets.
     if "\ud800" not in text:
         octets = text.encode()
         moved = None if index is None else len(text[:index].encode())
         assert _refusal(octets, encoding) == (reason, moved)
-        assert fmt.try_read_bytes(octets) is None
+        assert fmt.try_read(octets) is None
 
 
 @pytest.mark.parametrize(
@@ -144,13 +144,13 @@ def test_octets_that_are_no_text_of_the_encoding_are_refused_at_an_octet(
 ) -> None:
     assert _refusal(octets, encoding) == (reason, index)
     assert _refusal(bytearray(octets), encoding) == (reason, index)
-    assert FORMATS[encoding].try_read_bytes(memoryview(octets)) is None
+    assert FORMATS[encoding].try_read(memoryview(octets)) is None
 
 
 @pytest.mark.parametrize("wrong", [None, 1, ["A"], 1.5, ("A",)])
 def test_a_text_is_a_str_or_octets(wrong: Any) -> None:
     fmt = FORMATS["base64"]
-    for read in (fmt.read_bytes, fmt.try_read_bytes, fmt.is_valid, fmt.read_str, fmt.try_read_str):
+    for read in (fmt.read, fmt.try_read, fmt.is_valid, fmt.read_str, fmt.try_read_str):
         with pytest.raises(TypeError, match="the text must be a str, bytes"):
             read(wrong)
     writes: tuple[Callable[[Any], object], ...] = (fmt.write_str, fmt.is_writable_str)
@@ -163,12 +163,12 @@ def test_a_text_is_a_str_or_octets(wrong: Any) -> None:
 
 def test_octets_are_read_as_the_bytes_a_view_holds_in_a_row() -> None:
     fmt = FORMATS["base16"]
-    assert fmt.read_bytes(memoryview(b"0a0b").cast("c")) == b"\n\x0b"
-    assert fmt.read_bytes(memoryview(b"0a0b0c0d").cast("B", (2, 4))) == b"\n\x0b\x0c\x0d"
+    assert fmt.read(memoryview(b"0a0b").cast("c")) == b"\n\x0b"
+    assert fmt.read(memoryview(b"0a0b0c0d").cast("B", (2, 4))) == b"\n\x0b\x0c\x0d"
     with pytest.raises(TypeError, match="one run of bytes"):
-        fmt.read_bytes(memoryview(b"0a0b")[::2])
+        fmt.read(memoryview(b"0a0b")[::2])
     with pytest.raises(TypeError, match="not of wider items"):
-        fmt.read_bytes(memoryview(b"0a0b").cast("H"))
+        fmt.read(memoryview(b"0a0b").cast("H"))
 
 
 def test_a_str_that_is_a_subclass_is_read_as_the_str_it_is() -> None:
@@ -176,8 +176,8 @@ def test_a_str_that_is_a_subclass_is_read_as_the_str_it_is() -> None:
         __slots__ = ()
 
     fmt = FORMATS["base64"]
-    assert fmt.read_bytes(Text("TWFu")) == b"Man"
-    assert fmt.read_bytes(Text("xTWFu"), 1) == b"Man"
+    assert fmt.read(Text("TWFu")) == b"Man"
+    assert fmt.read(Text("xTWFu"), 1) == b"Man"
     assert _refusal(Text("TWF"), "base64") == ("LENGTH", None)
     assert type(fmt.read_str(Text("TWFu"))) is str
     assert type(fmt.write_str(Text("TWFu"))) is str
@@ -201,7 +201,7 @@ def test_an_encoding_that_is_no_str_is_a_type_error(wrong: Any) -> None:
 
 def test_takes_its_text_by_place_and_its_options_by_name_alone() -> None:
     fmt = FORMATS["base64"]
-    for method in (fmt.read_bytes, fmt.try_read_bytes, fmt.is_valid, fmt.read_str):
+    for method in (fmt.read, fmt.try_read, fmt.is_valid, fmt.read_str):
         parameters = inspect.signature(method).parameters
         assert list(parameters) == ["text", "pos", "endpos"]
         assert parameters["text"].kind is inspect.Parameter.POSITIONAL_ONLY
@@ -225,9 +225,9 @@ def test_a_lone_surrogate_is_a_character_that_is_none() -> None:
     pair = chr(0xD83D) + chr(0xDE00)
     assert len(pair) == 2
     fmt = BytesFormat(encoding="base16", max_length=0)
-    assert fmt.try_read_bytes(pair) is None
+    assert fmt.try_read(pair) is None
     with pytest.raises(BytesConstraintError) as caught:
-        fmt.read_bytes(pair)
+        fmt.read(pair)
     assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", 1)
 
 
@@ -235,36 +235,36 @@ def test_a_write_takes_the_three_kinds_of_octets() -> None:
     octets = bytes(range(256))
     for encoding in BYTES_ENCODINGS:
         fmt = FORMATS[encoding]
-        expected = fmt.write_bytes(octets)
-        assert fmt.write_bytes(bytearray(octets)) == expected
-        assert fmt.write_bytes(memoryview(octets)) == expected
+        expected = fmt.write(octets)
+        assert fmt.write(bytearray(octets)) == expected
+        assert fmt.write(memoryview(octets)) == expected
         assert fmt.write_value(memoryview(octets)) == expected
-        assert fmt.read_bytes(expected) == octets
+        assert fmt.read(expected) == octets
         # A view that is not bytes in a row is read as the bytes it holds.
-        assert fmt.write_bytes(memoryview(octets)[::2]) == fmt.write_bytes(octets[::2])
-        assert fmt.write_bytes(memoryview(octets).cast("B", (16, 16))) == expected
+        assert fmt.write(memoryview(octets)[::2]) == fmt.write(octets[::2])
+        assert fmt.write(memoryview(octets).cast("B", (16, 16))) == expected
         # Of any item type, a type checker's ``memoryview[bytes]`` included.
-        assert fmt.write_bytes(memoryview(b"a").cast("c")) == fmt.write_bytes(b"a")
+        assert fmt.write(memoryview(b"a").cast("c")) == fmt.write(b"a")
         wide = b"\x01\x00\x00\x00\x02\x00\x00\x00"
-        assert fmt.write_bytes(memoryview(wide).cast("I")) == fmt.write_bytes(wide)
-        assert fmt.is_writable_bytes(memoryview(wide).cast("I"))
+        assert fmt.write(memoryview(wide).cast("I")) == fmt.write(wide)
+        assert fmt.is_writable(memoryview(wide).cast("I"))
 
 
 @pytest.mark.parametrize("wrong", ["AAAA", None, 1, [1], (1, 2), range(3), 1.5])
 def test_octets_are_not_a_str_or_anything_else(wrong: Any) -> None:
     for encoding in BYTES_ENCODINGS:
         fmt = FORMATS[encoding]
-        for write in (fmt.write_bytes, fmt.write_value, fmt.is_writable_bytes):
+        for write in (fmt.write, fmt.write_value, fmt.is_writable):
             with pytest.raises(TypeError, match="the octets must be bytes"):
                 write(wrong)
 
 
 def test_writes_what_rfc_4648_section_10_writes_in_upper_case_except_base16() -> None:
-    assert FORMATS["base16"].write_bytes(b"foobar") == "666f6f626172"
-    assert FORMATS["base32"].write_bytes(b"foobar") == "MZXW6YTBOI======"
-    assert FORMATS["base64"].write_bytes(b"fooba") == "Zm9vYmE="
-    assert FORMATS["base64"].write_bytes(b"\xfb\xff") == "+/8="
-    assert FORMATS["base64url"].write_bytes(b"\xfb\xff") == "-_8="
-    assert type(FORMATS["base64"].write_bytes(b"")) is str
+    assert FORMATS["base16"].write(b"foobar") == "666f6f626172"
+    assert FORMATS["base32"].write(b"foobar") == "MZXW6YTBOI======"
+    assert FORMATS["base64"].write(b"fooba") == "Zm9vYmE="
+    assert FORMATS["base64"].write(b"\xfb\xff") == "+/8="
+    assert FORMATS["base64url"].write(b"\xfb\xff") == "-_8="
+    assert type(FORMATS["base64"].write(b"")) is str
     # Under missing padding the write still pads.
-    assert BytesFormat(allow_missing_padding=True).write_bytes(b"M") == "TQ=="
+    assert BytesFormat(allow_missing_padding=True).write(b"M") == "TQ=="

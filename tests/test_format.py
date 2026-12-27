@@ -60,7 +60,7 @@ def _caught(call: Callable[[], object]) -> tuple[object, ...]:
 
 def _reads(fmt: BytesFormat) -> list[Callable[..., object]]:
     return [
-        fmt.read_bytes,
+        fmt.read,
         fmt.read_str,
         lambda text, *rest: fmt.read_value(text, bytearray, *rest),
     ]
@@ -93,7 +93,7 @@ def test_a_read_refusal_is_handed_the_very_text_the_range_the_format_and_why() -
 
 def test_a_read_refusal_of_a_minimum_is_handed_the_count_and_the_bound() -> None:
     fmt = BytesFormat(encoding="base16", min_length=4, read_refusal=Refusal())
-    assert _caught(lambda: fmt.read_bytes("00\U0001f600")) == (
+    assert _caught(lambda: fmt.read("00\U0001f600")) == (
         "length",
         "00\U0001f600",
         0,
@@ -129,7 +129,7 @@ def test_a_quiet_read_and_the_check_call_no_refusal_and_make_no_exception() -> N
             )
             for text in texts:
                 with _no_exception_raised():
-                    assert fmt.try_read_bytes(text) is None
+                    assert fmt.try_read(text) is None
                     assert fmt.try_read_str(text) is None
                     assert fmt.try_read_value(text, bytes) is None
                     assert fmt.is_valid(text) is False
@@ -137,7 +137,7 @@ def test_a_quiet_read_and_the_check_call_no_refusal_and_make_no_exception() -> N
                         assert fmt.is_writable_str(text) is False
             with _no_exception_raised():
                 # Each option refuses 9,000 octets, and none refuses 16 MiB and one more.
-                assert fmt.is_writable_bytes(b"x" * 9000) is not bool(chosen)
+                assert fmt.is_writable(b"x" * 9000) is not bool(chosen)
                 assert fmt.is_writable_value(bytearray(16 * 1024 * 1024 + 1)) is False
     assert (reader.calls, writer.calls) == (0, 0)
 
@@ -163,13 +163,13 @@ def _no_exception_raised() -> Iterator[None]:
 
 
 def test_a_wrong_type_still_raises_from_a_quiet_read() -> None:
-    for read in (STANDARD.try_read_bytes, STANDARD.try_read_str, STANDARD.is_valid):
+    for read in (STANDARD.try_read, STANDARD.try_read_str, STANDARD.is_valid):
         with pytest.raises(TypeError):
             read(["TWFu"])  # type: ignore[arg-type]
         with pytest.raises(TypeError):
             read("TWFu", 1.5)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
-        STANDARD.is_writable_bytes("TWFu")  # type: ignore[arg-type]
+        STANDARD.is_writable("TWFu")  # type: ignore[arg-type]
 
 
 def test_a_write_refusal_is_handed_text_and_never_the_octets() -> None:
@@ -179,21 +179,21 @@ def test_a_write_refusal_is_handed_text_and_never_the_octets() -> None:
     assert _caught(lambda: fmt.write_str("TWF")) == ("syntax", "TWF", fmt, "LENGTH", None)
     text = "TWFuTWFu"
     assert _caught(lambda: fmt.write_str(text)) == ("length", fmt, "MAX_LENGTH", 6, 4)
-    assert _caught(lambda: fmt.write_bytes(b"secret")) == ("length", fmt, "MAX_LENGTH", 6, 4)
+    assert _caught(lambda: fmt.write(b"secret")) == ("length", fmt, "MAX_LENGTH", 6, 4)
     assert _caught(lambda: fmt.write_value(bytearray(5))) == ("length", fmt, "MAX_LENGTH", 5, 4)
     least = BytesFormat(encoding="base32", min_length=8, write_refusal=writer)
-    assert _caught(lambda: least.write_bytes(b"")) == ("length", least, "MIN_LENGTH", 0, 8)
+    assert _caught(lambda: least.write(b"")) == ("length", least, "MIN_LENGTH", 0, 8)
     assert writer.calls == 6
 
 
 def test_the_librarys_refusals_hold_nothing_of_what_they_are_handed() -> None:
     secret = "SECRET$\U0001f600"
     for call in (
-        lambda: STANDARD.read_bytes(secret),
-        lambda: STANDARD.read_bytes(secret.encode()),
-        lambda: BytesFormat(max_length=3).read_bytes(secret),
+        lambda: STANDARD.read(secret),
+        lambda: STANDARD.read(secret.encode()),
+        lambda: BytesFormat(max_length=3).read(secret),
         lambda: STANDARD.write_str(secret),
-        lambda: BytesFormat(max_length=3).write_bytes(b"SECRET"),
+        lambda: BytesFormat(max_length=3).write(b"SECRET"),
         lambda: BytesFormat(max_length=3).write_str(secret),
     ):
         with pytest.raises((BytesSyntaxError, BytesConstraintError)) as caught:
@@ -249,9 +249,9 @@ def test_a_refused_write_answers_nothing_and_a_written_text_reads_back() -> None
             )
         except ValueError:
             continue
-        writable = fmt.is_writable_bytes(octets)
+        writable = fmt.is_writable(octets)
         try:
-            written = fmt.write_bytes(octets)
+            written = fmt.write(octets)
         except BytesConstraintError:
             assert not writable
             assert not fmt.is_writable_value(octets)
@@ -259,12 +259,12 @@ def test_a_refused_write_answers_nothing_and_a_written_text_reads_back() -> None
         assert writable
         checked += 1
         # What a format writes, it reads back to the same octets, through every read.
-        assert fmt.read_bytes(written) == octets
+        assert fmt.read(written) == octets
         assert fmt.write_value(octets) == written
         assert fmt.read_str(written) == fmt.write_str(written) == written
         assert fmt.read_value(written, bytearray) == bytearray(octets)
-        assert fmt.read_bytes(written.encode()) == octets
-        assert fmt.read_bytes(bytearray(written.encode())) == octets
+        assert fmt.read(written.encode()) == octets
+        assert fmt.read(bytearray(written.encode())) == octets
     assert checked > 5_000
 
 
@@ -280,7 +280,7 @@ def test_what_a_format_reads_it_writes_as_given_and_its_octets_to_the_same_octet
         fmt = BytesFormat(
             encoding=encoding, min_length=least, max_length=30, allow_missing_padding=missing
         )
-        octets = fmt.try_read_bytes(text)
+        octets = fmt.try_read(text)
         if octets is None:
             assert not fmt.is_writable_str(text)
             continue
@@ -289,8 +289,8 @@ def test_what_a_format_reads_it_writes_as_given_and_its_octets_to_the_same_octet
         assert fmt.write_str(text) == text
         # Its octets are written to a text the format reads to them: padded, which a text read
         # under missing padding may not be, and which is no longer.
-        written = fmt.write_bytes(octets)
-        assert fmt.read_bytes(written) == octets
+        written = fmt.write(octets)
+        assert fmt.read(written) == octets
         assert len(written) >= len(text) or not missing
     assert read > 2_000
 
@@ -326,19 +326,19 @@ def test_a_value_function_is_called_once_after_the_text_is_judged_and_never_answ
 
 def test_octets_are_read_in_place_and_a_bytearray_is_let_go() -> None:
     buffer = bytearray(b"xxTWFuy$")
-    assert STANDARD.read_bytes(buffer, 2, 6) == b"Man"
+    assert STANDARD.read(buffer, 2, 6) == b"Man"
     assert STANDARD.read_str(memoryview(buffer), 2, 6) == "TWFu"
     assert type(STANDARD.read_str(buffer, 2, 6)) is str
     # No view of it is held after a read, a refused one among them.
     with pytest.raises(BytesSyntaxError):
-        STANDARD.read_bytes(buffer)
-    assert STANDARD.try_read_bytes(buffer) is None
+        STANDARD.read(buffer)
+    assert STANDARD.try_read(buffer) is None
     buffer.extend(b"more")
     del buffer[:]
     # Nor after a read that raises from within, while its error and the error's frames are held.
     buffer.extend(b"TWFu")
     with pytest.raises(TypeError) as caught_type:
-        STANDARD.read_bytes(buffer, 1.5)  # type: ignore[arg-type]
+        STANDARD.read(buffer, 1.5)  # type: ignore[arg-type]
     held = caught_type.value
     buffer.extend(b"more")
     del buffer[:]
@@ -359,19 +359,19 @@ def test_octets_are_read_in_place_and_a_bytearray_is_let_go() -> None:
 
 def test_octets_beyond_ascii_are_refused_at_their_first_octet_and_counted_as_utf_8() -> None:
     with pytest.raises(BytesSyntaxError) as caught:
-        STANDARD.read_bytes("TW\U000000e9u".encode())
+        STANDARD.read("TW\U000000e9u".encode())
     assert (caught.value.reason, caught.value.index) == ("CHARACTER", 2)
     # Five octets that decode to four characters: a whole quantum, so refused for a character.
     with pytest.raises(BytesSyntaxError) as caught:
-        STANDARD.read_bytes("\U000000e9AAA".encode())
+        STANDARD.read("\U000000e9AAA".encode())
     assert (caught.value.reason, caught.value.index) == ("CHARACTER", 0)
     # Under the option a last quantum of one character is refused for its length.
     missing = BytesFormat(allow_missing_padding=True)
     with pytest.raises(BytesSyntaxError) as caught:
-        missing.read_bytes("TWFu\U000000e9".encode())
+        missing.read("TWFu\U000000e9".encode())
     assert (caught.value.reason, caught.value.index) == ("LENGTH", None)
     with pytest.raises(BytesSyntaxError) as caught:
-        missing.read_bytes("TWFu\U000000e9A".encode())
+        missing.read("TWFu\U000000e9A".encode())
     assert (caught.value.reason, caught.value.index) == ("CHARACTER", 4)
 
 
@@ -409,10 +409,10 @@ def test_missing_padding_reads_a_short_last_quantum_as_the_hub_states(
         for given in (text, text.encode(), "\U0001f600" + text):
             start = 1 if given != text and isinstance(given, str) else 0
             if isinstance(answer, bytes):
-                assert fmt.read_bytes(given, start) == answer
+                assert fmt.read(given, start) == answer
                 continue
             with pytest.raises(BytesSyntaxError) as caught:
-                fmt.read_bytes(given, start)
+                fmt.read(given, start)
             index = answer[1]
             assert (caught.value.reason, caught.value.index) == (
                 answer[0],
@@ -420,20 +420,20 @@ def test_missing_padding_reads_a_short_last_quantum_as_the_hub_states(
             )
         # A write pads, always.
         if isinstance(answer, bytes):
-            assert fmt.write_bytes(answer) == FORMATS[encoding].write_bytes(answer)
+            assert fmt.write(answer) == FORMATS[encoding].write(answer)
 
 
 def test_a_format_is_shared_between_threads() -> None:
     fmt = BytesFormat(encoding="base32", max_length=64)
-    texts = [fmt.write_bytes(bytes([n]) * (n % 40)) for n in range(200)]
+    texts = [fmt.write(bytes([n]) * (n % 40)) for n in range(200)]
     errors: list[BaseException] = []
 
     def work() -> None:
         try:
             for text in texts * 20:
-                octets = fmt.read_bytes(text)
-                assert fmt.write_bytes(octets) == text
-                assert fmt.read_bytes(text.encode()) == octets
+                octets = fmt.read(text)
+                assert fmt.write(octets) == text
+                assert fmt.read(text.encode()) == octets
         except BaseException as error:
             errors.append(error)
 
@@ -519,10 +519,10 @@ def test_a_caller_binds_each_type_by_shape() -> None:
         bound = _bindings(fmt)
         assert sorted(bound) == ["bytes", "str"]
         read, write = bound["bytes"]
-        octets = read(fmt.write_bytes(b"Man"))
-        assert write(octets) == fmt.write_bytes(b"Man")
+        octets = read(fmt.write(b"Man"))
+        assert write(octets) == fmt.write(b"Man")
         read_str, write_str = bound["str"]
-        text = fmt.write_bytes(b"a")
+        text = fmt.write(b"a")
         assert write_str(read_str(text)) == text
 
         # The caller's own type, through the value function inserted when the binding is made.
@@ -532,6 +532,6 @@ def test_a_caller_binds_each_type_by_shape() -> None:
         def write_blob(blob: Blob, fmt: BytesFormat = fmt) -> str:
             return fmt.write_value(blob.octets)
 
-        blob = read_blob(fmt.write_bytes(b"\x00\xff"))
+        blob = read_blob(fmt.write(b"\x00\xff"))
         assert blob == Blob(b"\x00\xff")
         assert read_blob(write_blob(blob)) == blob
