@@ -177,6 +177,11 @@ broken.
   (`::test_a_wrong_answer_in_a_copy_of_each_file_fails_that_case_alone`), and `ltr8cases.py plant`
   as Build says. A declared capability skips exactly the cases it marks
   (`::test_a_declared_capability_skips_exactly_the_cases_it_marks`).
+- **The runner compares a length refusal's count and bound exactly**, of a read, a write as given
+  and a write of octets: the octets the range's characters hold, which it counts itself as the
+  hub's README counts them, or the octets a write would have written, and the case's figure or the
+  default. A count or a bound planted one off in the library's own refusal fails it
+  (`::test_finds_a_wrong_count_and_a_wrong_bound_of_a_length_read_and_written`).
 - **A suite that is not fetched, or is of another commit, fails** and never skips
   (`test_conformance_suite.py::test_a_suite_that_is_not_fetched_fails`).
 - **The suite's reader passes over nothing it does not know** (`test_suite_reader.py`, as the
