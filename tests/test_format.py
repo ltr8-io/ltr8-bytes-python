@@ -357,6 +357,27 @@ def test_octets_are_read_in_place_and_a_bytearray_is_let_go() -> None:
     assert kept == [b"Man"]
 
 
+def test_a_write_and_its_check_let_a_bytearray_go_a_refused_write_among_them() -> None:
+    buffer = bytearray(b"ab")
+    refusing = BytesFormat(length=1)
+    # A refused write, while its error and the error's frames are held.
+    for write in (refusing.write, refusing.write_value):
+        with pytest.raises(BytesConstraintError) as caught:
+            write(buffer)
+        held = caught.value
+        buffer.extend(b"x")
+        del buffer[2:]
+        assert held.__traceback__ is not None
+    # A check of a write, refused or not, and a write.
+    for check in (refusing.is_writable, refusing.is_writable_value, STANDARD.is_writable):
+        check(buffer)
+        buffer.extend(b"x")
+        del buffer[2:]
+    assert STANDARD.write(buffer) == "YWI="
+    buffer.extend(b"x")
+    assert bytes(buffer) == b"abx"
+
+
 def test_octets_beyond_ascii_are_refused_at_their_first_octet_and_counted_as_utf_8() -> None:
     with pytest.raises(BytesSyntaxError) as caught:
         STANDARD.read("TW\U000000e9u".encode())

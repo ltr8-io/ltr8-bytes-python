@@ -320,7 +320,9 @@ broken.
   10,000 (`test_cost.py`).
 - **Octets are read in place, and let go**: no view of a `bytearray` is held after a read, a
   refused one or one that raised among them, and a value function is handed `bytes` of its own
-  (`test_format.py::test_octets_are_read_in_place_and_a_bytearray_is_let_go`). A view that is not
+  (`test_format.py::test_octets_are_read_in_place_and_a_bytearray_is_let_go`), and so is none
+  after a write or its check, a refused write whose error is held among them
+  (`::test_a_write_and_its_check_let_a_bytearray_go_a_refused_write_among_them`). A view that is not
   one run of bytes is a `TypeError`
   (`test_reads.py::test_octets_are_read_as_the_bytes_a_view_holds_in_a_row`).
 - **A text is a `str` or octets**, and any other type is a `TypeError` that says so, also from a
@@ -330,8 +332,10 @@ broken.
   `::test_an_encoding_that_is_no_str_is_a_type_error`).
 - **An option is a whole number, and a `bool` is none**, a `float` that equals one neither
   (`test_options.py::test_an_option_that_is_no_whole_number_is_a_type_error`), and missing padding
-  is a `bool` (`::test_missing_padding_is_a_bool_and_nothing_else`). A format holds plain
-  `int`s and its own `str` (`::test_a_format_holds_plain_ints_and_not_the_callers_objects`,
+  is a `bool`, told by its own type and not by its `__class__`
+  (`::test_missing_padding_is_a_bool_and_nothing_else`,
+  `::test_missing_padding_is_told_a_bool_by_its_own_type_and_not_by_its_class`). A format holds
+  plain `int`s and its own `str` (`::test_a_format_holds_plain_ints_and_not_the_callers_objects`,
   `::test_the_encoding_is_held_as_the_librarys_own_str`), is equal to another of the same options,
   hashes alike, and pickles and copies whole
   (`::test_two_formats_of_the_same_options_are_equal_hash_alike_and_copy_whole`). It is immutable

@@ -114,6 +114,25 @@ def test_missing_padding_is_a_bool_and_nothing_else(wrong: Any) -> None:
     assert str(caught.value) == f"allow_missing_padding must be a bool, not {type(wrong).__name__}"
 
 
+class _PosingAsBool:
+    """An object whose ``__class__`` says it is a ``bool``, which ``isinstance`` would believe."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:
+        return bool
+
+    def __bool__(self) -> bool:
+        return True
+
+
+def test_missing_padding_is_told_a_bool_by_its_own_type_and_not_by_its_class() -> None:
+    posing: Any = _PosingAsBool()
+    assert isinstance(posing, bool)
+    with pytest.raises(TypeError) as caught:
+        BytesFormat(allow_missing_padding=posing)
+    assert str(caught.value) == "allow_missing_padding must be a bool, not _PosingAsBool"
+
+
 @pytest.mark.parametrize("wrong", [1.0, 3.5, "3", b"3", object(), [3], True, False, Decimal(3)])
 def test_an_option_that_is_no_whole_number_is_a_type_error(wrong: Any) -> None:
     for name in ("length", "min_length", "max_length"):
