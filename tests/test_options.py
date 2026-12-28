@@ -529,7 +529,9 @@ def test_answers_the_cases_the_hub_has_added_past_the_pin(
 ) -> None:
     fmt = BytesFormat(encoding=encoding, **options)
     if kind == "read":
-        for text in (subject, subject if isinstance(subject, str) else bytearray(subject)):
+        # Every character before an index of these is ASCII, so the index of the UTF-8 is the same.
+        octets = bytearray(subject.encode() if isinstance(subject, str) else subject)
+        for text in (subject, octets):
             assert _answer(lambda text=text: fmt.read(text)) == expected
             assert fmt.try_read(text) is None
             assert not fmt.is_valid(text)
