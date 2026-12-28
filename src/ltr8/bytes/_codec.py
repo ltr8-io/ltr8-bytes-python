@@ -12,7 +12,6 @@ import binascii
 from collections.abc import Callable
 from typing import Final
 
-from ._errors import Octets
 from ._forms import Form, trailing_run
 
 _ALPHABET_32: Final = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -26,15 +25,21 @@ _BLOCK: Final = 1 << 20
 _WRITE_QUANTA: Final = 1 << 16
 
 
-def decode(text: str, start: int, end: int, form: Form, ascii_only: bool) -> bytes | None:
+def decode(  # noqa: PLR0913, PLR0917 -- the range, the form, and what is known of it
+    text: str, start: int, end: int, form: Form, ascii_only: bool, missing: bool
+) -> bytes | None:
     """
-    The octets of ``text[start:end]``, whose length is a whole number of quanta, or None where it
-    is no text of the form. ``ascii_only`` says that the range is ASCII, as ``_forms.is_ascii``
-    finds; a range that is not is no text of the form, and is not copied.
+    The octets of ``text[start:end]``, whose length the form reads, or None where it is no text of
+    the form. ``ascii_only`` says that the range is ASCII, as ``_forms.is_ascii`` finds; a range
+    that is not is no text of the form, and is not copied. Under ``missing``, the option
+    ``allow_missing_padding``, a text short of whole quanta is read as the text that ``=`` added at
+    its end makes, as RFC 9651 reads a Byte Sequence; a text of whole quanta is read as it is.
     """
     if not ascii_only:
         return None
-    return _DECODERS[form.name](str.__getitem__(text, slice(start, end)))
+    part = str.__getitem__(text, slice(start, end))
+    short = -(end - start) % 4 if missing else 0
+    return _DECODERS[form.name](part + "=" * short if short else part)
 
 
 def _base16(part: str) -> bytes | None:
@@ -118,20 +123,22 @@ _DECODERS: Final[dict[str, Callable[[str], bytes | None]]] = {
 }
 
 
-def encode(octets: Octets, form: Form) -> str:
-    """The text of the octets, padded: base32 in upper case and base16 in lower."""
+def encode(view: memoryview, form: Form) -> str:
+    """
+    The text of the octets of a view of bytes in a row, padded: base32 in upper case and base16 in
+    lower. The view is read as the buffer it is, so nothing of a caller's subclass is called.
+    """
     if form.name == "base16":
-        return octets.hex()
+        return view.hex()
     if form.name == "base32":
         # In blocks of whole quanta, which the standard library's writer holds a small object for
         # each quantum of: a block at a time, a text of any size holds the text once, and its join.
-        view = memoryview(octets)
         step = 5 * _WRITE_QUANTA
         return "".join(
             base64.b32encode(view[block : block + step]).decode("ascii")
-            for block in range(0, len(view), step)
+            for block in range(0, view.nbytes, step)
         )
-    data = binascii.b2a_base64(octets, newline=False)
+    data = binascii.b2a_base64(view, newline=False)
     if form.name == "base64url":
         data = data.translate(_STANDARD_TO_URL)
     return data.decode("ascii")

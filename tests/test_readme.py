@@ -8,8 +8,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 import ltr8.bytes as library
-from ltr8.bytes import BytesParser, parse_bytes
+from ltr8.bytes import BytesFormat
 
 README = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
 # The prose as one line, which is wrapped.
@@ -43,7 +45,7 @@ def test_the_examples_answer_as_written() -> None:
     # One after another, as a reader meets them, so a later one uses the names of an earlier.
     names: dict[str, Any] = {"check": check}
     blocks = _BLOCK.findall(README)
-    assert len(blocks) == README.count("```python") == 6
+    assert len(blocks) == README.count("```python") == 8
     stated = 0
     for indent, block in blocks:
         source = "".join(line.removeprefix(indent) for line in block.splitlines(keepends=True))
@@ -53,7 +55,7 @@ def test_the_examples_answer_as_written() -> None:
         # A comment after anything but an expression would not be checked.
         assert transformer.count == len(re.findall(_STATED.pattern, source, re.MULTILINE))
         stated += transformer.count
-    assert stated == 16
+    assert stated == 22
     # No example binds the name that is the language's.
     assert "bytes" not in {name for name in names if name != "__builtins__"}
 
@@ -66,10 +68,17 @@ def test_names_every_public_name() -> None:
 def test_states_the_limits_and_the_conformance_counts() -> None:
     assert "16 MiB (16,777,216)" in PROSE
     assert "128 MiB (134,217,728)" in PROSE
-    assert "3,927 cases of 14 files" in PROSE
+    assert "6,074 cases of 17 files" in PROSE
+    assert "It runs all 6,074 and skips none" in PROSE
+    assert "the 755 cases of `octets`, the 927 of `allow_missing_padding`" in PROSE
     assert "the 64 cases of a text that holds a lone surrogate" in PROSE
-    assert "runs 3,372 and skips 555" in PROSE
     # The figures are those the library holds.
-    assert BytesParser("base64", max_length=134_217_728).max_length == 134_217_728
+    assert BytesFormat(max_length=134_217_728).max_length == 134_217_728
     assert "the text holds 16777218 octets, more than max_length 16777216" in PROSE
-    assert parse_bytes("TW$=", "base64", 0, 0) == b""
+    assert "there are 16777217 octets to write, more than max_length 16777216" in PROSE
+    with pytest.raises(
+        ValueError, match=r"^there are 16777217 octets to write, more than"
+    ) as caught:
+        BytesFormat.STANDARD.write(bytes(16_777_217))
+    assert str(caught.value) == "there are 16777217 octets to write, more than max_length 16777216"
+    assert BytesFormat.STANDARD.read("TW$=", 0, 0) == b""

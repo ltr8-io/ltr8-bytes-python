@@ -25,13 +25,13 @@ packages() {
   "$VENV_PYTHON" -m pip list --format=freeze --disable-pip-version-check
 }
 
-echo "==> zero dependencies"
+echo "==> one dependency, ltr8-unicode-units"
 before="$(packages)"
-# No index to fetch from, so a dependency the wheel declared fails the install outright.
-"$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check --no-index "${wheels[0]}"
-added="$(comm -13 <(printf '%s\n' "$before" | sort) <(packages | sort))"
-if [[ "$added" != ltr8-bytes==* ]] || [ "$(printf '%s\n' "$added" | wc -l)" -ne 1 ]; then
-  echo "smoke: the wheel installed more than itself" >&2
+# The one dependency is fetched from the index. Anything else the wheel pulled in is a fault.
+"$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check "${wheels[0]}"
+added="$(comm -13 <(printf '%s\n' "$before" | sort) <(packages | sort) | cut -d= -f1 | sort)"
+if [ "$added" != "$(printf 'ltr8-bytes\nltr8-unicode-units')" ]; then
+  echo "smoke: the wheel installed more than itself and ltr8-unicode-units" >&2
   printf '%s\n' "$added" >&2
   exit 1
 fi
@@ -41,20 +41,31 @@ import pathlib
 import sys
 
 import ltr8.bytes
-from ltr8.bytes import BytesParser, BytesSyntaxError, bytes_text, parse_bytes
+from ltr8.bytes import BytesFormat, BytesSyntaxError
 
 installed = pathlib.Path(ltr8.bytes.__file__).resolve()
 if not installed.is_relative_to(pathlib.Path(sys.prefix).resolve()):
     sys.exit(f"imported from {installed}, not from the environment")
 
-if parse_bytes("Zm9vYg==", "base64") != b"foob":
+STANDARD = BytesFormat.STANDARD
+if STANDARD.read("Zm9vYg==") != b"foob" or STANDARD.read(b"Zm9vYg==") != b"foob":
     sys.exit("wrong octets")
-if bytes_text(b"foob", "base32") != "MZXW6YQ=":
+if BytesFormat(encoding="base32").write(b"foob") != "MZXW6YQ=":
     sys.exit("wrong text")
-if not BytesParser("base16", length=2).is_valid("beef"):
+if not BytesFormat(encoding="base16", length=2).is_valid("beef"):
     sys.exit("two octets were refused")
+if BytesFormat(allow_missing_padding=True).read("Zm9vYg") != b"foob":
+    sys.exit("a text short of its padding was not read")
+# The count of octets beyond ASCII is made by ltr8-unicode-units, which is installed beside it.
 try:
-    parse_bytes("Zm9vYg=", "base64")
+    BytesFormat(length=9).read("\u00e9AAA".encode())
+except ValueError as error:
+    if error.args[1:] != ("LENGTH", 3, 9):
+        sys.exit(f"refused with {error.args[1:]}")
+else:
+    sys.exit("octets of a wrong count were not refused")
+try:
+    STANDARD.read("Zm9vYg=")
 except BytesSyntaxError as error:
     if (error.reason, error.index) != ("LENGTH", None):
         sys.exit(f"refused for {error.reason} at {error.index}")

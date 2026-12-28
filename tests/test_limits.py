@@ -7,6 +7,7 @@ import contextlib
 import gc
 import tracemalloc
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import pytest
@@ -14,15 +15,12 @@ import pytest
 from ltr8.bytes import (
     BYTES_ENCODINGS,
     BytesConstraintError,
-    BytesParser,
+    BytesFormat,
     BytesParserError,
     BytesSyntaxError,
-    bytes_text,
-    is_valid_bytes,
-    parse_bytes,
-    try_parse_bytes,
 )
 from ltr8.bytes._forms import FORMS
+from tests import FORMATS, STANDARD
 
 MIB = 1024 * 1024
 # The characters of a text beyond ASCII that are counted at once, as the README says.
@@ -55,7 +53,7 @@ def test_zeros_text_is_the_standards_text_of_zeros() -> None:
     assert zeros_text("base16", 3) == "000000"
     for encoding in BYTES_ENCODINGS:
         for count in range(30):
-            assert parse_bytes(zeros_text(encoding, count), encoding) == bytes(count)
+            assert FORMATS[encoding].read(zeros_text(encoding, count)) == bytes(count)
 
 
 def _is_zeros(octets: bytes, count: int) -> bool:
@@ -65,58 +63,136 @@ def _is_zeros(octets: bytes, count: int) -> bool:
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_the_default_admits_16_mib_and_refuses_one_octet_more(encoding: Any) -> None:
     text = zeros_text(encoding, DEFAULT)
-    octets = parse_bytes(text, encoding)
+    octets = FORMATS[encoding].read(text)
     assert _is_zeros(octets, DEFAULT)
-    assert BytesParser(encoding).parse(text) == octets
-    assert is_valid_bytes(text, encoding)
+    assert BytesFormat(encoding=encoding).read(text) == octets
+    assert FORMATS[encoding].is_valid(text)
     del octets
     text = zeros_text(encoding, DEFAULT + 1)
     with pytest.raises(BytesConstraintError) as caught:
-        parse_bytes(text, encoding)
+        FORMATS[encoding].read(text)
     assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", DEFAULT + 1)
-    assert try_parse_bytes(text, encoding) is None
-    assert not is_valid_bytes(text, encoding)
+    assert FORMATS[encoding].try_read(text) is None
+    assert not FORMATS[encoding].is_valid(text)
     with pytest.raises(BytesConstraintError):
-        BytesParser(encoding).parse(text)
+        BytesFormat(encoding=encoding).read(text)
     # Where a caller raises the limit, the same text is read.
-    assert _is_zeros(BytesParser(encoding, max_length=DEFAULT + 1).parse(text), DEFAULT + 1)
+    raised = BytesFormat(encoding=encoding, max_length=DEFAULT + 1)
+    assert _is_zeros(raised.read(text), DEFAULT + 1)
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_octets_are_held_to_the_default_as_a_text_is(encoding: Any) -> None:
+    fmt = FORMATS[encoding]
+    octets = bytearray(zeros_text(encoding, DEFAULT).encode())
+    assert _is_zeros(fmt.read(octets), DEFAULT)
+    octets = bytearray(zeros_text(encoding, DEFAULT + 1).encode())
+    with pytest.raises(BytesConstraintError) as caught:
+        fmt.read(octets)
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "MAX_LENGTH",
+        DEFAULT + 1,
+        DEFAULT,
+    )
+    assert fmt.try_read(memoryview(octets)) is None
+
+
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_a_write_is_held_to_the_default_and_refused_before_any_text_is_made(
+    encoding: Any,
+) -> None:
+    fmt = FORMATS[encoding]
+    octets = bytes(DEFAULT)
+    assert fmt.write(octets) == zeros_text(encoding, DEFAULT)
+    assert fmt.is_writable(octets)
+    octets = bytes(DEFAULT + 1)
+    tracemalloc.start()
+    try:
+        with pytest.raises(BytesConstraintError) as caught:
+            fmt.write(octets)
+        assert not fmt.is_writable(octets)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "MAX_LENGTH",
+        DEFAULT + 1,
+        DEFAULT,
+    )
+    assert peak < 20_000, peak
+    raised = BytesFormat(encoding=encoding, max_length=DEFAULT + 1)
+    assert raised.write(octets) == zeros_text(encoding, DEFAULT + 1)
+
+
+def test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first() -> None:
+    # ltr8-io/ltr8-bytes#58: a length below the upper bound and no maximum. The upper bound is
+    # judged as a maximum is, before the length, and is the bound the refusal holds.
+    fmt = BytesFormat(encoding="base64", length=10)
+    assert fmt.max_length is None
+    text = zeros_text("base64", UPPER)
+    with pytest.raises(BytesConstraintError) as caught:
+        fmt.read(text)
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "LENGTH",
+        UPPER,
+        10,
+    )
+    del text
+    gc.collect()
+    text = zeros_text("base64", UPPER + 1)
+    with pytest.raises(BytesConstraintError) as caught:
+        fmt.read(text)
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "MAX_LENGTH",
+        UPPER + 1,
+        UPPER,
+    )
+    assert not fmt.is_valid(text)
+    del text
+    gc.collect()
+    # And a write of the octets, as the read.
+    octets = bytes(UPPER + 1)
+    with pytest.raises(BytesConstraintError) as written:
+        fmt.write(octets)
+    assert (written.value.constraint, written.value.bound) == ("MAX_LENGTH", UPPER)
+    assert not fmt.is_writable(octets)
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_the_upper_bound_admits_128_mib_and_refuses_one_octet_more(encoding: Any) -> None:
-    parser = BytesParser(encoding, max_length=UPPER)
+    fmt = BytesFormat(encoding=encoding, max_length=UPPER)
     text = zeros_text(encoding, UPPER)
-    octets = parser.parse(text)
+    octets = fmt.read(text)
     assert _is_zeros(octets, UPPER)
     del octets
     del text
     gc.collect()
     text = zeros_text(encoding, UPPER + 1)
     with pytest.raises(BytesConstraintError) as caught:
-        parser.parse(text)
+        fmt.read(text)
     assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", UPPER + 1)
-    assert not parser.is_valid(text)
+    assert not fmt.is_valid(text)
     # There is no way to say that there is no limit.
     with pytest.raises(ValueError, match="the upper bound"):
-        BytesParser(encoding, max_length=UPPER + 1)
+        BytesFormat(encoding=encoding, max_length=UPPER + 1)
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_an_exact_number_beyond_the_default_needs_no_maximum(encoding: Any) -> None:
     count = 20 * MIB
-    parser = BytesParser(encoding, length=count)
-    assert _is_zeros(parser.parse(zeros_text(encoding, count)), count)
+    fmt = BytesFormat(encoding=encoding, length=count)
+    assert _is_zeros(fmt.read(zeros_text(encoding, count)), count)
     with pytest.raises(BytesConstraintError) as caught:
-        parser.parse(zeros_text(encoding, count + 1))
+        fmt.read(zeros_text(encoding, count + 1))
     assert (caught.value.constraint, caught.value.count) == ("LENGTH", count + 1)
 
 
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_a_minimum_beyond_the_default_with_a_maximum_of_as_much(encoding: Any) -> None:
-    parser = BytesParser(encoding, min_length=20 * MIB, max_length=20 * MIB)
-    assert _is_zeros(parser.parse(zeros_text(encoding, 20 * MIB)), 20 * MIB)
+    fmt = BytesFormat(encoding=encoding, min_length=20 * MIB, max_length=20 * MIB)
+    assert _is_zeros(fmt.read(zeros_text(encoding, 20 * MIB)), 20 * MIB)
     with pytest.raises(BytesConstraintError) as caught:
-        parser.parse(zeros_text(encoding, 20 * MIB - 1))
+        fmt.read(zeros_text(encoding, 20 * MIB - 1))
     assert caught.value.constraint == "MIN_LENGTH"
 
 
@@ -152,12 +228,12 @@ def test_a_read_holds_a_small_multiple_of_its_octets_and_no_copy_of_the_text(
 ) -> None:
     count = 8 * MIB
     text = zeros_text(encoding, count)
-    parse_bytes(text, encoding)
-    octets, peak = _peak(lambda: parse_bytes(text, encoding))
+    FORMATS[encoding].read(text)
+    octets, peak = _peak(lambda: FORMATS[encoding].read(text))
     assert _is_zeros(octets, count)
     assert peak <= HELD[encoding] * count + MIB, (encoding, peak / count)
     # A write holds the text, and the octets are the caller's.
-    written, peak = _peak(lambda: bytes_text(octets, encoding))
+    written, peak = _peak(lambda: FORMATS[encoding].write(octets))
     assert written == text
     assert peak <= 2.1 * len(text) + MIB, (encoding, peak / len(text))
 
@@ -171,8 +247,8 @@ def test_a_part_of_a_document_is_copied_once_and_what_stands_around_it_not_at_al
     document = "[" * 3 * MIB + text + "]" * 3 * MIB
     start = 3 * MIB
     end = start + len(text)
-    parse_bytes(document, encoding, start, end)
-    octets, peak = _peak(lambda: parse_bytes(document, encoding, start, end))
+    FORMATS[encoding].read(document, start, end)
+    octets, peak = _peak(lambda: FORMATS[encoding].read(document, start, end))
     assert _is_zeros(octets, count)
     # The read of the whole text, and the part, copied once to be read. A copy of what stands
     # before it, or after it, is 3 MiB at least more, and the whole document 6 MiB more.
@@ -194,20 +270,20 @@ def test_a_part_beyond_ascii_that_is_refused_is_not_copied_to_be_asked_if_it_is_
     # A part of a larger text, so that a copy of it is not the text itself.
     text = "[" + inner + "]"
     with pytest.raises(BytesSyntaxError) as caught:
-        parse_bytes(text, encoding, 1, len(text) - 1)
+        FORMATS[encoding].read(text, 1, len(text) - 1)
     assert (caught.value.reason, caught.value.index) == ("CHARACTER", 1)
     _, peak = _peak(lambda: _refusal(text, encoding, 1, len(text) - 1))
     assert peak < MIB, (encoding, peak)
 
 
-def _refusal_by(parser: BytesParser, text: str) -> None:
+def _refusal_by(fmt: BytesFormat, text: str | bytes) -> None:
     with contextlib.suppress(BytesParserError):
-        parser.parse(text)
+        fmt.read(text)
 
 
 def _refusal(text: str, encoding: Any, *part: int) -> None:
     with contextlib.suppress(BytesParserError):
-        parse_bytes(text, encoding, *part)
+        BytesFormat(encoding=encoding).read(text, *part)
 
 
 class Spy:
@@ -232,10 +308,13 @@ def test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it(
     # A character that is of no alphabet, beyond the limit: it is the size that is refused.
     spy = Spy(FORMS[encoding].outside)
     monkeypatch.setitem(FORMS, encoding, FORMS[encoding]._replace(outside=spy))  # type: ignore[arg-type]
+    # A format takes its form when it is made, so one made after the patch searches by the spy.
+    spied = BytesFormat(encoding=encoding)
     for read in (
-        lambda text: parse_bytes(text, encoding),
-        BytesParser(encoding).parse,
-        BytesParser(encoding, min_length=DEFAULT + 2, max_length=DEFAULT + 2).try_parse,
+        spied.read,
+        spied.write_str,
+        BytesFormat(encoding=encoding).read,
+        BytesFormat(encoding=encoding, min_length=DEFAULT + 2, max_length=DEFAULT + 2).try_read,
     ):
         with contextlib.suppress(BytesParserError):
             read(text)
@@ -245,7 +324,7 @@ def test_an_ascii_text_over_the_limit_is_refused_without_a_scan_of_it(
     quantum = TAILS[encoding][2]
     small = zeros_text(encoding, 40)
     with pytest.raises(BytesSyntaxError):
-        parse_bytes(small[:-quantum] + "$" * quantum, encoding)
+        spied.read(small[:-quantum] + "$" * quantum)
     assert spy.searches > 0
 
 
@@ -256,13 +335,14 @@ def test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it(
 ) -> None:
     spy = Spy(FORMS[encoding].outside)
     monkeypatch.setitem(FORMS, encoding, FORMS[encoding]._replace(outside=spy))  # type: ignore[arg-type]
+    spied = BytesFormat(encoding=encoding)
     quantum = TAILS[encoding][2]
     text = zeros_text(encoding, 600)
     # A character, or a ``=`` where none can be, a quantum from the end.
     at = len(text) - 2 * quantum + 1
     damaged = text[:at] + fault + text[at + 1 :]
     with pytest.raises(BytesSyntaxError):
-        parse_bytes(damaged, encoding)
+        spied.read(damaged)
     assert spy.searches == 1
     # The search is over the text itself, from an index to an index: no part of it is copied first.
     (given,) = spy.given
@@ -272,17 +352,18 @@ def test_a_text_that_is_refused_is_searched_once_for_what_is_wrong_with_it(
     larger = "[" + damaged + "]"
     spy.given.clear()
     with pytest.raises(BytesSyntaxError):
-        parse_bytes(larger, encoding, 1, len(larger) - 1)
+        spied.read(larger, 1, len(larger) - 1)
     (given,) = spy.given
     assert given[0] is larger
 
 
 def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() -> None:
     text = "A" * (1 << 28)
-    parser = BytesParser("base64")
+    fmt = BytesFormat(encoding="base64")
     reads: tuple[Callable[[], object], ...] = (
-        lambda: parse_bytes(text, "base64"),
-        lambda: parser.parse(text),
+        lambda: STANDARD.read(text),
+        lambda: STANDARD.write_str(text),
+        lambda: fmt.read(text),
     )
     for read in reads:
         tracemalloc.start()
@@ -299,8 +380,8 @@ def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() ->
     tracemalloc.start()
     try:
         with pytest.raises(BytesConstraintError):
-            BytesParser("base64", length=1).parse(text)
-        assert not BytesParser("base32", length=1).is_valid(text)
+            BytesFormat(encoding="base64", length=1).read(text)
+        assert not BytesFormat(encoding="base32", length=1).is_valid(text)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -310,22 +391,22 @@ def test_a_huge_ascii_text_is_refused_for_its_size_without_a_copy_or_a_scan() ->
 def test_a_text_beyond_ascii_is_sized_in_code_points_and_none_of_it_is_read_or_encoded() -> None:
     size = 16 * _BLOCK + 17
     text = "\U000000e9" * size
-    parser = BytesParser("base16", max_length=5)
+    fmt = BytesFormat(encoding="base16", max_length=5)
     with pytest.raises(BytesConstraintError) as caught:
-        parser.parse(text)
+        fmt.read(text)
     # A code point is one, whatever its octets of UTF-8, and nothing is summed in blocks.
     assert caught.value.count == size * 4 // 8
-    _, peak = _peak(lambda: _refusal_by(parser, text))
+    _, peak = _peak(lambda: _refusal_by(fmt, text))
     assert peak < 20_000, peak
 
 
 def test_a_huge_text_beyond_ascii_costs_no_memory_and_is_counted_in_code_points() -> None:
     for character in ("\U000000e9", "\U0001f600", "\ud800"):
         text = character * 60_000_000
-        parser = BytesParser("base16", length=1)
+        fmt = BytesFormat(encoding="base16", length=1)
         reads: tuple[Callable[[str], object], ...] = (
-            lambda part: parse_bytes(part, "base64"),
-            parser.parse,
+            STANDARD.read,
+            fmt.read,
         )
         for read in reads:
             tracemalloc.start()
@@ -353,7 +434,7 @@ def test_a_refused_text_of_the_largest_size_holds_no_more_than_the_octets_it_wou
     tracemalloc.start()
     try:
         with pytest.raises(BytesSyntaxError) as caught:
-            parse_bytes(text, encoding)
+            FORMATS[encoding].read(text)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -375,15 +456,15 @@ def test_reads_of_zeros_leave_no_memory_held_by_the_integers_a_program_keeps(
     octets, _, quantum, _ = TAILS[encoding]
     whole = zeros_text(encoding, size // quantum * octets)
     texts = [whole, whole[:-quantum] + zeros_text(encoding, octets - 1)[-quantum:]]
-    parser = BytesParser(encoding, max_length=UPPER)
+    fmt = BytesFormat(encoding=encoding, max_length=UPPER)
     for text in texts:
-        parser.parse(text)
+        fmt.read(text)
         gc.collect()
         tracemalloc.start()
         try:
             kept = []
             for number in range(150):
-                parser.parse(text)
+                fmt.read(text)
                 kept.append(number + 10**6)
             gc.collect()
             held = tracemalloc.get_traced_memory()[0]
@@ -391,3 +472,36 @@ def test_reads_of_zeros_leave_no_memory_held_by_the_integers_a_program_keeps(
             tracemalloc.stop()
         assert len(kept) == 150
         assert held < MIB, (encoding, size, held)
+
+
+def test_octets_beyond_ascii_are_counted_as_utf_8_decodes_them_and_none_is_copied() -> None:
+    # Octets of ``é``, and octets that are no UTF-8, each maximal subpart a character.
+    for unit, characters in ((b"\xc3\xa9", 1), (b"\xed\xa0\x80", 3), (b"\xff", 1)):
+        octets = bytearray(unit * 20_000_000)
+        fmt = BytesFormat(encoding="base16", length=1)
+        # The quiet read refuses at the first octet beyond ASCII, and holds nothing.
+        _, peak = _peak(partial(fmt.try_read, octets))
+        assert peak < 20_000, (unit, peak)
+        assert not fmt.is_valid(octets)
+        tracemalloc.start()
+        try:
+            with pytest.raises(BytesConstraintError) as caught:
+                fmt.read(octets)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        count = 20_000_000 * characters * 4 // 8
+        assert (caught.value.constraint, caught.value.count) == ("LENGTH", count)
+        # The raising read counts the characters in blocks, and copies no octets whole.
+        assert peak < 4 * MIB, (unit, peak)
+        # The bound too counts characters: octets of more than 4 a character of 16 MiB are
+        # refused by a quiet read before any of them is looked at.
+        assert not STANDARD.is_valid(octets)
+
+
+def test_a_quiet_read_refuses_octets_too_many_for_the_bound_however_they_decode() -> None:
+    octets = bytearray(b"A" * (4 * (DEFAULT * 4 // 3 + 4)))
+    _, peak = _peak(lambda: STANDARD.try_read(octets))
+    assert peak < 20_000, peak
+    with pytest.raises(BytesConstraintError):
+        STANDARD.read(octets)

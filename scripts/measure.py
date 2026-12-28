@@ -24,11 +24,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ltr8.bytes import (
     BYTES_ENCODINGS,
     BytesEncoding,
-    BytesParser,
+    BytesFormat,
     BytesParserError,
     BytesSyntaxError,
-    bytes_text,
-    parse_bytes,
 )
 
 MIB = 1024 * 1024
@@ -84,37 +82,46 @@ def row(label: str, size: int, run: Callable[[], object], octets: int | None = N
 
 def reads(encoding: BytesEncoding, count: int, label: str) -> None:
     text = zeros_text(encoding, count)
-    parser = BytesParser(encoding, max_length=128 * MIB)
-    row(f"read {encoding} {label}", len(text), partial(parser.parse, text), count)
+    fmt = BytesFormat(encoding=encoding, max_length=128 * MIB)
+    row(f"read {encoding} {label}", len(text), partial(fmt.read, text), count)
+    if count == 16 * MIB:
+        row(f"try_read {encoding} {label}", len(text), partial(fmt.try_read, text), count)
+        octets = text.encode()
+        row(f"read {encoding} {label}, of octets", len(text), partial(fmt.read, octets), count)
 
 
 def writes(encoding: BytesEncoding, count: int, label: str) -> None:
     octets = bytes(count)
     size = len(zeros_text(encoding, count))
-    row(f"write {encoding} {label}", size, partial(bytes_text, octets, encoding))
+    fmt = BytesFormat(encoding=encoding)
+    row(f"write {encoding} {label}", size, partial(fmt.write, octets))
 
 
-def refused_for_size(label: str, text: str, encoding: BytesEncoding) -> None:
-    row(label, len(text), partial(parse_bytes, text, encoding))
+def refused_for_size(label: str, text: str | bytes, encoding: BytesEncoding) -> None:
+    row(label, len(text), partial(BytesFormat(encoding=encoding).read, text))
 
 
 def refused_at_the_end(encoding: BytesEncoding) -> None:
     _, octets, characters = ZERO[encoding]
     text = zeros_text(encoding, 16 * MIB - 16 * MIB % octets)
     text = text[:-characters] + "$" * characters
-    row(f"{encoding}, a character at the end", len(text), partial(parse_bytes, text, encoding))
+    fmt = BytesFormat(encoding=encoding)
+    row(f"{encoding}, a character at the end", len(text), partial(fmt.read, text))
+    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read, text))
 
 
 def refused_in_the_middle(encoding: BytesEncoding) -> None:
     text = zeros_text(encoding, 16 * MIB)
     middle = len(text) // 2 // 8 * 8
     text = text[:middle] + "=" + text[middle + 1 :]
+    fmt = BytesFormat(encoding=encoding)
     try:
-        parse_bytes(text, encoding)
+        fmt.read(text)
     except BytesSyntaxError as error:
         reason = error.reason
     label = f"{encoding}, a = in the middle ({reason})"
-    row(label, len(text), partial(parse_bytes, text, encoding))
+    row(label, len(text), partial(fmt.read, text))
+    row(f"{encoding}, the same, try_read", len(text), partial(fmt.try_read, text))
 
 
 def main() -> None:
@@ -132,6 +139,7 @@ def main() -> None:
         )
     refused_for_size("base64, a text of 1 GiB", "A" * (1 << 30), "base64")
     refused_for_size("base64, 100 million of one beyond ASCII", "\u00e9" * 100_000_000, "base64")
+    refused_for_size("base64, the same as octets", ("\u00e9" * 100_000_000).encode(), "base64")
     print()
     print("A text of 16 MiB refused for a character, at its end and in its middle")
     for encoding in BYTES_ENCODINGS:

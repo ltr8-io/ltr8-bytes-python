@@ -1,4 +1,4 @@
-"""The refusals of a text, and the types of what they carry."""
+"""The refusals of a text, read or written, and the types of what they carry."""
 
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
@@ -19,14 +19,14 @@ else:
 
 class BytesParserError(ValueError):
     """
-    Raised by every read when it refuses. It is always a ``BytesSyntaxError`` or a
-    ``BytesConstraintError``.
+    Raised by the library's refusal of a text, read or written, and of octets to write. It is always
+    a ``BytesSyntaxError`` or a ``BytesConstraintError``.
     """
 
 
 class BytesSyntaxError(BytesParserError):
     """
-    Raised when a text is not of the encoding.
+    Raised when a text, read or written as given, is not of the encoding.
 
     ``str(error)``, the message, may be logged whatever the text: it states the reason, and an
     index or a length, and holds no character of the text. No attribute holds the text, and the
@@ -39,16 +39,20 @@ class BytesSyntaxError(BytesParserError):
             characters.
 
             - ``'LENGTH'``: the text is not a whole number of the encoding's quanta, 4 characters
-              in base64 and base64url, 8 in base32 and 2 in base16. The message states the length
-              of the text, which is its code points.
+              in base64 and base64url, 8 in base32 and 2 in base16; under
+              ``allow_missing_padding``, its last quantum is one character and no ``=`` ends it.
+              The message states the length of the text, which is its code points.
             - ``'CHARACTER'``: the character at ``index`` is not of the alphabet, where one of it
               belongs. The message states the index.
             - ``'PADDING'``: the ``=`` at ``index`` cannot end the text where it stands, or, in
               base32, the run of ``=`` that ends it has no quantum. The message states the index.
+              Under ``allow_missing_padding`` a single ``=`` after two characters of a quantum may
+              end the text, and is refused where something other than a second ``=`` follows.
             - ``'TRAILING'``: the character at ``index`` follows the padding of base64 or
               base64url. The message states the index.
-        index: Where, as an index of code points into the text passed, and not into the part that
-            ``pos`` and ``endpos`` gave. ``None`` for ``'LENGTH'``.
+        index: Where, as an index into the text passed, of code points of a ``str`` and of octets
+            of octets, and not into the part that ``pos`` and ``endpos`` gave. ``None`` for
+            ``'LENGTH'``.
     """
 
     reason: Reason
@@ -66,16 +70,16 @@ class BytesSyntaxError(BytesParserError):
 
 class BytesConstraintError(BytesParserError):
     """
-    Raised when the octets that a text's size says it holds are a number that the options of a
-    parser, or the default maximum, do not admit. It has no index: the text may be malformed as
-    well, and is not read.
+    Raised when the octets that a text's size says it holds, or the octets to write, are a number
+    that the options of a format, or the default maximum, do not admit. It has no index: a text may
+    be malformed as well, and is not read.
 
     Attributes:
         constraint: The option broken: the first of ``'MIN_LENGTH'``, ``'MAX_LENGTH'`` and
             ``'LENGTH'`` that the number breaks. ``'MAX_LENGTH'`` is also the default maximum,
-            16 MiB, where no option is set.
+            16 MiB, where no option is set, and 128 MiB where only ``length`` is.
         count: The number of octets counted from the size of the text, which is the number of
-            octets read where the text is of the encoding.
+            octets read where the text is of the encoding, or the number of octets to write.
         bound: The figure the number of octets was held to, an ``int``: the ``min_length``, the
             ``max_length`` or the ``length``, as ``constraint`` says, and for the default maximum
             the default. It is the bound and nothing of the text.
