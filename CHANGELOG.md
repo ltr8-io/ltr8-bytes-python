@@ -5,9 +5,10 @@ port; its patch is this port's own.
 
 ## Unreleased
 
-The parser becomes a format, which reads octets from a text and writes them, as the Java port's
-`main` has it for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes released names, and
-changes four answers.
+The parser becomes a format, which reads octets from a text and writes them, by the family's rules
+of a format (ltr8-io/ltr8-io-standards#99). Against 1.0.0 it removes released names, and changes
+five answers: the five lines of What it must change that name a write, a maximum, `min_length`, a
+read of octets and a subclass's write.
 
 What a caller of 1.0.0 loses:
 
@@ -37,6 +38,8 @@ What it gains:
   `syntax` and `length` are handed the very object the read was given and its range. A write's
   `syntax`, of `write_str` alone, is handed the caller's text, and its `length` no text and nothing
   of the octets. `DEFAULT_READ_REFUSAL` and `DEFAULT_WRITE_REFUSAL` are the library's own.
+  The two protocols are shown, pickled and found as of `ltr8.bytes`, as
+  `ltr8.bytes.BytesFormat.ReadRefusal`, and so is every other public class.
 - The type `Octets`.
 
 What it must change:
