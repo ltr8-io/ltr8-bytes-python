@@ -45,7 +45,15 @@ __all__ = [
     "Reason",
 ]
 
-# Shown, and pickled, by the name a caller imports it by.
-for _public in (BytesConstraintError, BytesFormat, BytesParserError, BytesSyntaxError):
+# Shown, and pickled, by the name a caller imports it by; a nested one is found by the package and
+# its ``__qualname__``, ``BytesFormat.ReadRefusal``.
+for _public in (
+    BytesConstraintError,
+    BytesFormat,
+    BytesFormat.ReadRefusal,
+    BytesFormat.WriteRefusal,
+    BytesParserError,
+    BytesSyntaxError,
+):
     _public.__module__ = __name__
 del _public

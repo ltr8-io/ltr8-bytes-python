@@ -312,7 +312,11 @@ broken.
   calls a subclass's own `__buffer__`. A write counts that view by `nbytes` and writes from it, so a
   subclass's `__len__` or `hex` bounds and writes nothing. A `str` or octets is told by
   `issubclass(type(x), ...)`, since `isinstance` asks `__class__`, and the encoding is made a plain
-  `str` by `str.__str__` before it is looked up (`test_subclasses.py`).
+  `str` by `str.__str__` before it is looked up (`test_subclasses.py`). So is a format by
+  `__eq__` (`test_options.py::test_a_format_is_compared_with_a_format_by_its_type_and_not_by_its_class`).
+  The one method of a subclass the host calls is `__release_buffer__`, and what it raises goes to
+  `sys.unraisablehook` and changes no answer
+  (`test_subclasses.py::test_a_subclass_release_that_raises_changes_no_answer_and_goes_to_the_unraisable_hook`).
 - **Octets of a refused read are decoded once**, to count their characters; the library's refusal
   states the count the read made, and a quiet read counts none
   (`test_cost.py::test_octets_beyond_ascii_are_decoded_once_by_a_refused_read`). A refused read of
@@ -361,7 +365,10 @@ broken.
 - **Every type hint of a public class and function resolves**
   (`test_surface.py::test_every_type_hint_resolves`). `__init__.py` names each class as of
   `ltr8.bytes`, and what reads the hints of a class looks for their names there. So no module of
-  `src/` has `from __future__ import annotations`, which would leave a hint as a name.
+  `src/` has `from __future__ import annotations`, which would leave a hint as a name. Every public
+  class, `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal` among them, names `ltr8.bytes`
+  as its module, and the package and its `__qualname__` find it
+  (`::test_every_public_class_names_the_package_and_is_found_by_its_name`).
 - **A caller binds each type by shape alone**, one read and one write of `bytes` and of `str`
   (`test_format.py::test_a_caller_binds_each_type_by_shape`).
 - **The wheel holds nothing outside `ltr8/bytes/`, and installs itself and `ltr8-unicode-units`

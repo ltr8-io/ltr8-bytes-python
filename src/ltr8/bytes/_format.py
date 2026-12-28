@@ -572,7 +572,9 @@ class BytesFormat:
         )
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, BytesFormat):
+        # Of the type, as ``_is_str`` says: an object whose ``__class__`` claims to be a format has
+        # none of its key.
+        if type(other) is not BytesFormat:
             return NotImplemented
         return self._key() == other._key()
 

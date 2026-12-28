@@ -317,8 +317,10 @@ times as much, and either next to nothing where an ASCII text's size refuses it:
   type, which a write counts and writes from. No `__len__`, `__iter__`, `__getitem__`, `hex`,
   `encode`, `__str__`, `__eq__`, `__hash__` or `__buffer__` of a subclass is called by a read, a
   write or a check, so what it says of itself changes no answer. From Python 3.12 the host calls a
-  subclass's `__release_buffer__` when the library lets the octets go; it changes nothing read. An
-  encoding given as a `str` subclass is judged as the plain `str` it holds.
+  subclass's `__release_buffer__` when the library lets the octets go; it changes nothing read. If
+  it raises, the host hands the error to `sys.unraisablehook`, which prints it by default, and the
+  read, the check or the write answers as it would of the plain octets. An encoding given as a
+  `str` subclass is judged as the plain `str` it holds.
 - **A list of options admits what it holds**: an option is unset where it is `None`, and a 0 is a
   number. A `bool` is no number, and neither is a `float` that equals one: both are a `TypeError`.
   A format holds plain `int`s of its own, and not the caller's objects.

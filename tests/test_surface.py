@@ -1,5 +1,6 @@
 """What the library publishes, so that a name is added or removed only on purpose."""
 
+import copy
 import inspect
 import pickle
 from typing import Any, get_args, get_type_hints
@@ -129,6 +130,50 @@ def test_is_named_where_a_caller_imports_it() -> None:
     assert pickle.loads(pickle.dumps(BytesFormat.DEFAULT_WRITE_REFUSAL)) is (
         BytesFormat.DEFAULT_WRITE_REFUSAL
     )
+
+
+def _public_classes() -> list[type]:
+    """Every class of the surface, and every class nested in one as a public attribute."""
+    found: list[type] = []
+    waiting = [getattr(library, name) for name in sorted(library.__all__)]
+    while waiting:
+        member = waiting.pop()
+        if not inspect.isclass(member) or member in found:
+            continue
+        found.append(member)
+        waiting += [
+            value
+            for attribute, value in vars(member).items()
+            if not attribute.startswith("_") and inspect.isclass(value)
+        ]
+    return found
+
+
+def test_every_public_class_names_the_package_and_is_found_by_its_name() -> None:
+    classes = _public_classes()
+    nested = {cls.__qualname__ for cls in classes if "." in cls.__qualname__}
+    assert nested == {"BytesFormat.ReadRefusal", "BytesFormat.WriteRefusal"}
+    for cls in classes:
+        assert cls.__module__ == "ltr8.bytes", cls.__qualname__
+        # The pair finds the class, so that a pickle by reference and a copy give it back.
+        found: object = library
+        for part in cls.__qualname__.split("."):
+            found = getattr(found, part)
+        assert found is cls, cls.__qualname__
+        assert pickle.loads(pickle.dumps(cls)) is cls
+        assert copy.copy(cls) is cls
+        assert copy.deepcopy(cls) is cls
+    # The library's own refusals are of private classes, and none is among them.
+    for refusal in (BytesFormat.DEFAULT_READ_REFUSAL, BytesFormat.DEFAULT_WRITE_REFUSAL):
+        assert type(refusal) not in classes
+    signature = str(inspect.signature(BytesFormat))
+    assert "_format" not in signature
+    assert "read_refusal: ltr8.bytes.BytesFormat.ReadRefusal | None" in signature
+    assert "write_refusal: ltr8.bytes.BytesFormat.WriteRefusal | None" in signature
+    for protocol in (BytesFormat.ReadRefusal, BytesFormat.WriteRefusal):
+        get_type_hints(protocol)
+        for method in ("syntax", "length"):
+            assert "return" in get_type_hints(getattr(protocol, method))
 
 
 def test_every_type_hint_resolves() -> None:

@@ -332,6 +332,33 @@ def test_a_subclass_release_of_its_buffer_is_the_one_method_the_host_calls() -> 
     assert released == (["__release_buffer__"] * 2 if sys.version_info >= (3, 12) else [])
 
 
+def test_a_subclass_release_that_raises_changes_no_answer_and_goes_to_the_unraisable_hook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The host calls it where no caller can be raised to, so it reports what it raises to
+    # ``sys.unraisablehook``, and each read, check and write answers as of plain octets.
+    reported: list[type[BaseException]] = []
+
+    def hook(unraisable: Any) -> None:
+        reported.append(type(unraisable.exc_value))
+
+    monkeypatch.setattr(sys, "unraisablehook", hook)
+
+    class Raising(bytes):
+        def __release_buffer__(self, view: memoryview, /) -> None:
+            raise RuntimeError
+
+    assert STANDARD.read(Raising(b"TWFu")) == b"Man"
+    assert STANDARD.try_read(Raising(b"TW$u")) is None
+    assert STANDARD.is_valid(Raising(b"TWFu"))
+    with pytest.raises(BytesSyntaxError) as caught:
+        STANDARD.read(Raising(b"TW$u"))
+    assert (caught.value.reason, caught.value.index) == ("CHARACTER", 2)
+    assert STANDARD.write(Raising(b"Man")) == "TWFu"
+    assert STANDARD.is_writable(Raising(b"Man"))
+    assert reported == ([RuntimeError] * 6 if sys.version_info >= (3, 12) else [])
+
+
 class _Posing(bytes):
     """Octets whose ``__class__`` says they are a ``str``, which ``isinstance`` would believe."""
 

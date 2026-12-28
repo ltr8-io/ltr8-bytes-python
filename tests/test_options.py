@@ -226,6 +226,21 @@ def test_two_formats_of_the_same_options_are_equal_hash_alike_and_copy_whole() -
         assert clone == first
 
 
+class _PosingAsFormat:
+    """An object whose ``__class__`` says it is a format, which ``isinstance`` would believe."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:
+        return BytesFormat
+
+
+def test_a_format_is_compared_with_a_format_by_its_type_and_not_by_its_class() -> None:
+    posing: Any = _PosingAsFormat()
+    assert isinstance(posing, BytesFormat)
+    assert STANDARD.__eq__(posing) is NotImplemented
+    assert posing != STANDARD
+
+
 def test_a_format_is_immutable() -> None:
     fmt = BytesFormat(encoding="base64")
     names = ("encoding", "length", "min_length", "max_length", "allow_missing_padding", "_form")
