@@ -344,6 +344,208 @@ def test_the_count_is_the_code_points_less_the_padding() -> None:
     assert counted("AA=", "base16") == 3 * 4 // 8
 
 
+# Answers of the hub's suite past the pin, at version 3 of the case format, which the suite's
+# reader of version 2 cannot read: each row is a case of the hub's ``main``, named by its id. A read
+# is of a ``str`` or of octets, and a write of octets.
+_PAST_THE_PIN: list[tuple[str, str, str, dict[str, Any], Any, Any]] = [
+    # The characters of octets that are no UTF-8, each maximal subpart one, counted from the size.
+    (
+        "no-utf8.base64.counted.1",
+        "read",
+        "base64",
+        {"length": 1},
+        b"T\xe2\x82",
+        ("syntax", "LENGTH", None),
+    ),
+    (
+        "no-utf8.base64.counted.2",
+        "read",
+        "base64",
+        {"length": 2},
+        b"T\xe2\x82",
+        ("length", "LENGTH", 1),
+    ),
+    (
+        "no-utf8.base64.counted.4",
+        "read",
+        "base64",
+        {"max_length": 0},
+        b"T\xe2\x82",
+        ("length", "MAX_LENGTH", 1),
+    ),
+    (
+        "no-utf8.base32.counted.3",
+        "read",
+        "base32",
+        {"min_length": 2},
+        b"M\xe2\x82",
+        ("length", "MIN_LENGTH", 1),
+    ),
+    # A character beyond the BMP counts one, and the options are judged before it.
+    (
+        "choice-length-limit.base64.count.1",
+        "read",
+        "base64",
+        {"length": 2},
+        "TW\U0001f600=",
+        ("syntax", "CHARACTER", 2),
+    ),
+    (
+        "choice-length-limit.base64.count.5",
+        "read",
+        "base64",
+        {"max_length": 1},
+        "TW\U0001f600=",
+        ("length", "MAX_LENGTH", 2),
+    ),
+    (
+        "choice-length-limit.base16.count.2",
+        "read",
+        "base16",
+        {"length": 3},
+        "4\U0001f600\U0001f600d",
+        ("length", "LENGTH", 2),
+    ),
+    # The ``=`` that end a text are not counted: two at most in base64, six in base32, and none in
+    # base16.
+    (
+        "choice-length-limit.base64.padding.2",
+        "read",
+        "base64",
+        {"length": 1},
+        "=",
+        ("length", "LENGTH", 0),
+    ),
+    (
+        "choice-length-limit.base64.padding.6",
+        "read",
+        "base64",
+        {"length": 2},
+        "====",
+        ("length", "LENGTH", 1),
+    ),
+    (
+        "choice-length-limit.base32.padding.8",
+        "read",
+        "base32",
+        {"length": 2},
+        "========",
+        ("length", "LENGTH", 1),
+    ),
+    (
+        "choice-length-limit.base32.padding.13",
+        "read",
+        "base32",
+        {"max_length": 6},
+        "AAAAAAAA========",
+        ("syntax", "PADDING", 8),
+    ),
+    (
+        "choice-length-limit.base32.padding.15",
+        "read",
+        "base32",
+        {"max_length": 5},
+        "AAAAAAAA========",
+        ("length", "MAX_LENGTH", 6),
+    ),
+    (
+        "choice-length-limit.base16.padding.7",
+        "read",
+        "base16",
+        {"length": 3},
+        "====",
+        ("length", "LENGTH", 2),
+    ),
+    # A write is judged as the read of its text is, in the read's order, the octets its count.
+    (
+        "writing.base64.order.1",
+        "write",
+        "base64",
+        {"length": 4, "min_length": 4},
+        b"foo",
+        ("length", "MIN_LENGTH", 3),
+    ),
+    (
+        "writing.base64.order.2",
+        "write",
+        "base64",
+        {"length": 2, "max_length": 2},
+        b"foo",
+        ("length", "MAX_LENGTH", 3),
+    ),
+    ("writing.base64.zero.5", "write", "base64", {"length": 0}, b"f", ("length", "LENGTH", 1)),
+    ("writing.base64.zero.6", "write", "base64", {"min_length": 0}, b"f", "Zg=="),
+    (
+        "choice-length-limit.base32.write-bounds.1",
+        "write",
+        "base32",
+        {"min_length": 16 * MIB},
+        b"M",
+        ("length", "MIN_LENGTH", 1),
+    ),
+    (
+        "choice-length-limit.base32.write-bounds.3",
+        "write",
+        "base32",
+        {"max_length": UPPER},
+        b"M",
+        "JU======",
+    ),
+    (
+        "choice-length-limit.base16.write-bounds.8",
+        "write",
+        "base16",
+        {"length": UPPER, "max_length": UPPER},
+        b"M",
+        ("length", "LENGTH", 1),
+    ),
+    (
+        "choice-missing-padding.base64.write-off.3",
+        "write",
+        "base64",
+        {"allow_missing_padding": False, "max_length": 1},
+        b"Ma",
+        ("length", "MAX_LENGTH", 2),
+    ),
+]
+
+
+def _answer(call: Any) -> Any:
+    try:
+        return call()
+    except BytesSyntaxError as error:
+        return "syntax", error.reason, error.index
+    except BytesConstraintError as error:
+        return "length", error.constraint, error.count
+
+
+@pytest.mark.parametrize(
+    ("kind", "encoding", "options", "subject", "expected"),
+    [row[1:] for row in _PAST_THE_PIN],
+    ids=[row[0] for row in _PAST_THE_PIN],
+)
+def test_answers_the_cases_the_hub_has_added_past_the_pin(
+    kind: str, encoding: Any, options: dict[str, Any], subject: Any, expected: Any
+) -> None:
+    fmt = BytesFormat(encoding=encoding, **options)
+    if kind == "read":
+        for text in (subject, subject if isinstance(subject, str) else bytearray(subject)):
+            assert _answer(lambda text=text: fmt.read(text)) == expected
+            assert fmt.try_read(text) is None
+            assert not fmt.is_valid(text)
+        if isinstance(subject, str):
+            assert _answer(lambda: fmt.write_str(subject)) == expected
+            assert not fmt.is_writable_str(subject)
+        return
+    for write in (fmt.write, fmt.write_value):
+        assert _answer(lambda write=write: write(subject)) == expected
+    writable = isinstance(expected, str)
+    assert fmt.is_writable(subject) is writable
+    assert fmt.is_writable_value(subject) is writable
+    if writable:
+        assert fmt.read(expected) == subject
+
+
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_a_maximum_of_0_is_shown_as_0_and_not_as_the_default(encoding: Any) -> None:
     with pytest.raises(BytesConstraintError) as caught:

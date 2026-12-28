@@ -170,6 +170,11 @@ broken.
   of the encoding is asked the write of its octets, which the option refuses
   (`::test_asks_the_writer_of_every_accepted_case_and_the_judgement_of_a_broken_one`). A case is
   never changed to fit the port.
+- **The kinds of case the hub's `main` holds past the pin**, at version 3 of the case format, which
+  the suite's reader of version 2 does not read, are answered by a table of them, each named by its
+  id: the count of octets that are no UTF-8, of a character beyond the BMP and of a text of `=`, and
+  writes under the options, refused in the read's order with the octets as the count
+  (`test_options.py::test_answers_the_cases_the_hub_has_added_past_the_pin`).
 - **A wrong answer planted in a case fails that case, in exactly the checks it should**: a reason,
   an index, a verdict, the octets, the written text, a constraint, an option, missing padding and
   options that make no format (the `test_finds_*` tests of `test_conformance_suite.py`). A wrong

@@ -7,7 +7,7 @@ port; its patch is this port's own.
 
 The parser becomes a format, which reads octets from a text and writes them, as the Java port's
 `main` has it for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes released names, and
-changes three answers.
+changes four answers.
 
 What a caller of 1.0.0 loses:
 
