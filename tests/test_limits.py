@@ -151,12 +151,13 @@ def test_a_write_is_held_to_the_default_and_refused_before_any_text_is_made(
     assert raised.write(octets) == zeros_text(encoding, DEFAULT + 1)
 
 
-def test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first() -> None:
+@pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
+def test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first(encoding: Any) -> None:
     # ltr8-io/ltr8-bytes#58: a length below the upper bound and no maximum. The upper bound is
     # judged as a maximum is, before the length, and is the bound the refusal holds.
-    fmt = BytesFormat(encoding="base64", length=10)
+    fmt = BytesFormat(encoding=encoding, length=10)
     assert fmt.max_length is None
-    text = zeros_text("base64", UPPER)
+    text = zeros_text(encoding, UPPER)
     with pytest.raises(BytesConstraintError) as caught:
         fmt.read(text)
     assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
@@ -166,7 +167,7 @@ def test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first() -> No
     )
     del text
     gc.collect()
-    text = zeros_text("base64", UPPER + 1)
+    text = zeros_text(encoding, UPPER + 1)
     with pytest.raises(BytesConstraintError) as caught:
         fmt.read(text)
     assert (caught.value.constraint, caught.value.count, caught.value.bound) == (

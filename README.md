@@ -174,13 +174,14 @@ file `SUITE_PIN` names: 6,790 cases of 18 files, written to version 3 of the cas
 all 6,790 and skips none: the 859 cases of `octets`, the 985 of `allow_missing_padding`, the 64
 cases of a text that holds a lone surrogate, as a `str` can, and the 564 that write a value, 508 of
 them under options and 252 refused. Every refusal for a length is held to its count and its bound,
-the 940 that state a count among them. Each case is asked of the format of no option and of one made
-with the case's options, and of one made with a caller's refusals, through every read: to the
-octets, to a value function, and of the text as given; of the read that answers `None`, of the one
-that answers whether, of a range of a larger text, of the text's UTF-8 as octets, of the write of
-the text as given, and of every write and its check. A text refused for an option of length is read
-again without it, and its octets written again under it are refused for the same option with the
-same count. A refusal holds nothing of the text, whatever its length.
+the 940 that state a count among them. Each case is asked of the format made of its options, or of
+none where it sets none, of `STANDARD` where it is of base64 and sets no option, and of one made of
+the same options with a caller's refusals, through every read: to the octets, to a value function,
+and of the text as given; of the read that answers `None`, of the one that answers whether, of a
+range of a larger text, of the text's UTF-8 as octets, of the write of the text as given, and of
+every write and its check. A text refused for an option of length is read again without it, and its
+octets written again under it are refused for the same option with the same count. A refusal holds
+nothing of the text, whatever its length.
 
 ## The limits
 

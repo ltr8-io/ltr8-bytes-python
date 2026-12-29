@@ -151,7 +151,9 @@ _READS = (
 # ── the writes ───────────────────────────────────────────────────────────────────────────────
 
 # ``write`` is given the octets read, ``bytes``, and ``write_value`` a ``bytearray`` of them, a
-# caller's own octets, so that each host type of octets is written through the suite.
+# caller's own octets, so that both are written through the suite. A ``memoryview`` is written by
+# the port's own tests: test_reads.py::test_a_write_takes_the_three_kinds_of_octets and
+# test_options.py::test_a_write_judges_a_number_of_octets_and_names_nothing_of_their_content.
 _WRITES = (
     Write("write", lambda fields, held: (held,), "is_writable"),
     Write("write_value", lambda fields, held: (bytearray(held),), "is_writable_value"),
