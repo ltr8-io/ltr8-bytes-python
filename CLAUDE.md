@@ -180,8 +180,10 @@ broken.
   an option of length is read again without it, and its octets are written again under it and
   refused for the same option with the same count. The run's notes list first, under `NOT HELD:`,
   what the adapter claims and no reader can hold: the eight sections of the README stated as asking
-  a port nothing of their own, and the statement of `hidden_parts` of each format. No write
-  declines a value, so no line of a write declined is listed. The sizes of 16 MiB and of 128 MiB,
+  a port nothing of their own, the statement of `hidden_parts` of each format, and of each format
+  the reads in which that hold cannot be made, since the refusal changes where the text's letters
+  and digits are moved to the next (`7` to `8` leaves base32's alphabet). No write declines a
+  value, so no line of a write declined is listed. The sizes of 16 MiB and of 128 MiB,
   which no case holds, are this port's own tests (below).
 - **A suite that is not fetched, or is of another commit, fails** and never skips
   (`::test_a_checkout_at_another_commit_or_none_is_a_fault` and
