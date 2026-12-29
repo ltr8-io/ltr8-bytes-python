@@ -170,11 +170,18 @@ since every octet has a text.
 ## Conformance to RFC 4648
 
 The library passes every case of the project's conformance suite, kept at the hub, at the commit its
-file `SUITE_PIN` names: 6,074 cases of 17 files. It runs all 6,074 and skips none: the 755 cases of
-`octets`, the 927 of `allow_missing_padding`, and the 64 cases of a text that holds a lone
-surrogate, as a `str` can. Each case is asked of every read of a format made with its options, of
-the read that answers `None`, of the one that answers whether, of a range of a larger text, and of
-the UTF-8 of its text; an accepted case is asked of every write, and its text written as given.
+file `SUITE_PIN` names: 6,790 cases of 18 files, written to version 3 of the case format. It runs
+all 6,790 and skips none: the 859 cases of `octets`, the 985 of `allow_missing_padding`, the 64
+cases of a text that holds a lone surrogate, as a `str` can, and the 564 that write a value, 508 of
+them under options and 252 refused. Every refusal for a length is held to its count and its bound,
+the 940 that state a count among them. Each case is asked of the format made of its options, or of
+none where it sets none, of `STANDARD` where it is of base64 and sets no option, and of one made of
+the same options with a caller's refusals, through every read: to the octets, to a value function,
+and of the text as given; of the read that answers `None`, of the one that answers whether, of a
+range of a larger text, of the text's UTF-8 as octets, of the write of the text as given, and of
+every write and its check. A text refused for an option of length is read again without it, and its
+octets written again under it are refused for the same option with the same count. A refusal holds
+nothing of the text, whatever its length.
 
 ## The limits
 
@@ -369,9 +376,9 @@ python scripts/measure.py            # the figures of What a read costs
 ```
 
 The tests include the conformance suite, and fail where it is not fetched. They also run the
-examples of this page, and read and refuse texts of 16 MiB and of 128 MiB. No test alone needs more
-than 0.6 GB, measured, so about 1 GB is enough. A run of every test together peaked at 3.3 GB on
-macOS, whose allocator keeps freed blocks.
+examples of this page, and read, write and refuse texts and octets of 16 MiB and of 128 MiB. No test
+alone needs more than 0.8 GB, measured, so about 1 GB is enough. A run of every test together peaked
+at 3.9 GB on macOS, whose allocator keeps freed blocks.
 
 ## Issues and contributions
 

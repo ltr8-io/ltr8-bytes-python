@@ -84,17 +84,20 @@ CI runs the job on Python 3.11.0, the oldest `pyproject.toml` admits, on `ubuntu
 `actions/setup-python` has no 3.11 before 3.11.15 for `ubuntu-26.04`, and on the newest released
 line, 3.15, on `ubuntu-26.04`. The job is named `Python 3.11`, as `main`'s protection asks. CPython
 3.11.0 to 3.11.4 has a fault in `re` that a pattern may meet. The tests make texts of 16 MiB and of
-128 MiB and one octet more. No test alone needs more than 0.6 GB, measured, so about 1 GB is enough.
-A run of every test together peaked at 3.3 GB on macOS, whose allocator keeps freed blocks.
+128 MiB and one octet more. No test alone needs more than 0.8 GB, measured, so about 1 GB is enough.
+A run of every test together peaked at 3.9 GB on macOS, whose allocator keeps freed blocks.
 
 - The tests run against `src/`, with nothing installed. `scripts/smoke.sh` takes the one wheel in
   `dist/`, so `dist/` holds only what the build just left there.
 - `scripts/fetch-suite.sh` takes the suite from the sibling checkout `../ltr8-bytes` where that
   holds the commit, and otherwise from GitHub, with no token. A suite that is not fetched, or is of
   another commit, fails the tests and is never skipped.
-- `LTR8_HUB_BYTES` names another checkout of the hub to read the cases of, so that a change to the
-  suite is tried before the pin moves. With it, the hub's `ltr8cases.py plant` shows that the reader
-  finds a fault: give `--out` a directory `conformance/cases` within the one it names.
+- `LTR8_HUB_BYTES` names another directory of the hub to read in place of `.suite/`. The reader
+  holds it as it holds `.suite/`: it must hold the hub's `conformance/` and a file `PIN` of the
+  commit `SUITE_PIN` names, or the suite fails. So it serves a copy of the suite at the pin, as the
+  hub's `ltr8cases.py plant` writes one to show that the reader finds a fault (give `--out` a
+  directory `conformance/cases` within it, beside a copy of `.suite/PIN`), and not a change to the
+  suite before the pin moves.
 - `python scripts/measure.py` prints the time and the memory of a read and a write at the greatest
   lengths, and of a refused text of any size, which the README's What a read costs states. No test
   holds a clock.
@@ -159,39 +162,46 @@ it. `pyproject.toml` holds the next development version, `1.0.1.dev0`, and no cl
 Each is easy to break silently; the test that holds it is named, and was seen to fail with the rule
 broken.
 
-- **Every case of the suite is asked, and passes**: 6,074 at the pin, of 17 files, every one run
-  and none skipped, the 755 of `octets` and the 927 of `allow_missing_padding` among them, with the
-  count of each file asserted (`test_conformance_suite.py::test_answers_every_case` and
-  `::test_asks_every_case_there_is`). Each is asked of every read of a format made with its
-  options, and of `STANDARD` where it is of base64 and sets none, of the read that answers None, of
-  the one that answers whether, of a range of a larger text, and of the UTF-8 of a text that is a
-  `str`. An accepted case is asked of every write, of each kind of octets, and of the text written
-  read again; a text that is a `str` is written as given; a case refused for an option whose text is
-  of the encoding is asked the write of its octets, which the option refuses
-  (`::test_asks_the_writer_of_every_accepted_case_and_the_judgement_of_a_broken_one`). A case is
-  never changed to fit the port.
-- **The kinds of case the hub's `main` holds past the pin**, at version 3 of the case format, which
-  the suite's reader of version 2 does not read, are answered by a table of them, each named by its
-  id: the count of octets that are no UTF-8, of a character beyond the BMP and of a text of `=`, and
-  writes under the options, refused in the read's order with the octets as the count
-  (`test_options.py::test_answers_the_cases_the_hub_has_added_past_the_pin`).
-- **A wrong answer planted in a case fails that case, in exactly the checks it should**: a reason,
-  an index, a verdict, the octets, the written text, a constraint, an option, missing padding and
-  options that make no format (the `test_finds_*` tests of `test_conformance_suite.py`). A wrong
-  answer in a copy of each file fails that case alone
-  (`::test_a_wrong_answer_in_a_copy_of_each_file_fails_that_case_alone`), and `ltr8cases.py plant`
-  as Build says. A declared capability skips exactly the cases it marks
-  (`::test_a_declared_capability_skips_exactly_the_cases_it_marks`).
-- **The runner compares a length refusal's count and bound exactly**, of a read, a write as given
-  and a write of octets: the octets the range's characters hold, which it counts itself as the
-  hub's README counts them, or the octets a write would have written, and the case's figure or the
-  default. A count or a bound planted one off in the library's own refusal fails it
-  (`::test_finds_a_wrong_count_and_a_wrong_bound_of_a_length_read_and_written`).
+- **Every case of the suite is asked, and passes**: 6,790 at the pin, of 18 files, of version 3 of
+  the case format, every one run and none skipped: the 859 of `octets`, the 64 of a lone surrogate,
+  which a `str` holds, the 985 of `allow_missing_padding`, the 508 of `write_options`, the 252 of
+  `write_reasons` and the 940 of `count`. The suite's reader is `tests/hub/`, the same bytes in
+  every Python port, and `tests/hub_adapter.py` is this port's adapter of it, the one file that
+  names the library. The hub's four formats are one `BytesFormat` of four encodings, tallied under
+  its one name. The count of each file and each capability is asserted, and the capabilities, the
+  README's tables and its own sections are held to the adapter's listing both ways
+  (`test_hub_suite.py::test_the_suite_passes`). Each case is asked of every read of the format made
+  of its options, or of none where it sets none, of `STANDARD` where it is of base64 and sets no
+  option, and of one made of the same options with the reader's caller refusals, in each form of a
+  text and of octets and in a range of a larger one, of `write_str`, and of every write and every
+  check: `write` of the octets as `bytes`, and `write_value` of them as a `bytearray`. Each figure
+  of the run is the adapter's exactly, and held to a count of the case files
+  (`::test_the_figures_are_counted_from_the_cases`). A case is never changed to fit the port. A
+  refusal is compared exactly, its kind, its reason or constraint, its index, its count and its
+  bound, of a read and of a write, and holds nothing of the caller's text, its surroundings in a
+  range, or its octets; the text whole is named as a part a refusal never holds, however short
+  (`hidden_parts`), since a text of base64 is a key or a token as often as not. A text refused for
+  an option of length is read again without it, and its octets are written again under it and
+  refused for the same option with the same count. The run's notes list first, under `NOT HELD:`,
+  what the adapter claims and no reader can hold: the eight sections of the README stated as asking
+  a port nothing of their own, the statement of `hidden_parts` of each format, and of each format
+  the reads in which that hold cannot be made, since the refusal changes where the text's letters
+  and digits are moved to the next (`7` to `8` leaves base32's alphabet). No write declines a value,
+  so no line of a write declined is listed. The sizes of 16 MiB and of 128 MiB, which no case holds,
+  are this port's own tests (below).
 - **A suite that is not fetched, or is of another commit, fails** and never skips
-  (`test_conformance_suite.py::test_a_suite_that_is_not_fetched_fails`).
-- **The suite's reader passes over nothing it does not know** (`test_suite_reader.py`, as the
-  other Python ports have it).
-  `suite_reader.py` knows nothing of base encodings, so that another port can take it.
+  (`::test_a_checkout_at_another_commit_or_none_is_a_fault` and
+  `::test_the_environment_names_a_checkout_held_to_the_pin`). Each plant the hub's tool makes, and
+  each table of the README planted, fails the reader alone by the hold it names
+  (`::test_each_plant_of_the_hub_fails_by_its_hold`,
+  `::test_each_table_of_the_readme_is_held_both_ways`). So does an answer planted in the library:
+  each entry point answered wrong, or left out, fails the first case that asks it
+  (`::test_each_entry_planted_wrong_fails`, `::test_each_entry_left_out_fails`).
+- **The suite's reader passes over nothing it does not know**: `tests/hub/test_reader.py` runs it
+  over a made-up library and hub (`tests/hub/made_up.py`), each of whose plants fails by the hold
+  that catches it. The reader knows nothing of base encodings, so that another port can take it.
+- **No test is skipped**: a skip would pass where the suite is not fetched (`tests/conftest.py`,
+  `tests/hub/test_reader.py::test_no_test_is_skipped`).
 - **The library agrees with a second reading** that shares no code with it: a walk of the text one
   character at a time, in quanta, with a register of bits, and a count of the code points by hand,
   and of octets by the host's decoder of UTF-8. Over every short text of a small alphabet, with and
@@ -208,12 +218,16 @@ broken.
   that end it (`test_options.py::test_the_count_is_the_code_points_less_the_padding`).
   Where more than one option is broken the first of `MIN_LENGTH`, `MAX_LENGTH` and `LENGTH` is named
   (`test_options.py::test_each_option_judges_the_octets_and_names_the_first_it_breaks`).
-- **The default maximum is 16 MiB and the upper bound 128 MiB**, each read and refused one octet
-  beyond, in every encoding
-  (`test_limits.py::test_the_default_admits_16_mib_and_refuses_one_octet_more` and
+- **The default maximum is 16 MiB and the upper bound 128 MiB**, each read, written, and refused
+  one octet beyond with its bound and its count, in every encoding, as the hub's README lists the
+  sizes no case holds
+  (`test_limits.py::test_the_default_admits_16_mib_and_refuses_one_octet_more`,
+  `::test_a_write_is_held_to_the_default_and_refused_before_any_text_is_made` and
   `::test_the_upper_bound_admits_128_mib_and_refuses_one_octet_more`), and of octets
   (`::test_octets_are_held_to_the_default_as_a_text_is`). Beside a `length` alone the maximum is
-  the upper bound, judged before the length (ltr8-io/ltr8-bytes#58,
+  the upper bound, judged before the length, by a read and by a write of either size, in every
+  encoding
+  (ltr8-io/ltr8-bytes#58,
   `::test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first`). A `length` needs no
   maximum, and a `min_length` beyond the default needs one of as much
   (`::test_an_exact_number_beyond_the_default_needs_no_maximum`,
