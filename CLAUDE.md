@@ -92,12 +92,15 @@ A run of every test together peaked at 3.9 GB on macOS, whose allocator keeps fr
 - `scripts/fetch-suite.sh` takes the suite from the sibling checkout `../ltr8-bytes` where that
   holds the commit, and otherwise from GitHub, with no token. A suite that is not fetched, or is of
   another commit, fails the tests and is never skipped.
-- `LTR8_HUB_BYTES` names another directory of the hub to read in place of `.suite/`. The reader
-  holds it as it holds `.suite/`: it must hold the hub's `conformance/` and a file `PIN` of the
-  commit `SUITE_PIN` names, or the suite fails. So it serves a copy of the suite at the pin, as the
-  hub's `ltr8cases.py plant` writes one to show that the reader finds a fault (give `--out` a
-  directory `conformance/cases` within it, beside a copy of `.suite/PIN`), and not a change to the
-  suite before the pin moves.
+- `LTR8_HUB_BYTES` names another directory of the hub's suite to read the cases of. A git checkout
+  of the hub is held by its own commit: its `HEAD` must be `SUITE_PIN`, nothing under its
+  `conformance/` may differ from that commit, each file compared with the commit's blob so that no
+  index flag or ignore hides a change, and a `PIN` in it is not read. Any other directory is held by
+  its `PIN`, as `.suite/` is. To try a change to the suite before the pin moves, commit it in a
+  clone of the hub, set `SUITE_PIN` to that commit in the working tree alone, uncommitted, and name
+  the clone. With it, the hub's `ltr8cases.py plant` shows that the reader finds a fault: give
+  `--out` a directory `conformance/cases` within one that holds a `PIN` of the pin, and name that
+  directory.
 - `python scripts/measure.py` prints the time and the memory of a read and a write at the greatest
   lengths, and of a refused text of any size, which the README's What a read costs states. No test
   holds a clock.
