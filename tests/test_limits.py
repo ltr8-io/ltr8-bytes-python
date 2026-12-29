@@ -60,6 +60,29 @@ def _is_zeros(octets: bytes, count: int) -> bool:
     return len(octets) == count and octets.count(0) == count
 
 
+def _is_zeros_text(text: str, encoding: str, count: int) -> bool:
+    """Whether ``text`` is ``zeros_text(encoding, count)``, judged without making that text."""
+    octets, tails, characters, zero = TAILS[encoding]
+    whole, rest = divmod(count, octets)
+    body = whole * characters
+    return (
+        len(text) == body + len(tails[rest])
+        and text.count(zero, 0, body) == body
+        and text.endswith(tails[rest])
+    )
+
+
+def test_is_zeros_text_tells_the_text_of_zeros_from_any_other() -> None:
+    for encoding in BYTES_ENCODINGS:
+        for count in range(12):
+            text = zeros_text(encoding, count)
+            assert _is_zeros_text(text, encoding, count)
+            assert not _is_zeros_text(text, encoding, count + 1)
+            if text:
+                assert not _is_zeros_text("B" + text[1:], encoding, count)
+                assert not _is_zeros_text(text[:-1] + "B", encoding, count)
+
+
 @pytest.mark.parametrize("encoding", BYTES_ENCODINGS)
 def test_the_default_admits_16_mib_and_refuses_one_octet_more(encoding: Any) -> None:
     text = zeros_text(encoding, DEFAULT)
@@ -71,7 +94,11 @@ def test_the_default_admits_16_mib_and_refuses_one_octet_more(encoding: Any) -> 
     text = zeros_text(encoding, DEFAULT + 1)
     with pytest.raises(BytesConstraintError) as caught:
         FORMATS[encoding].read(text)
-    assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", DEFAULT + 1)
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "MAX_LENGTH",
+        DEFAULT + 1,
+        DEFAULT,
+    )
     assert FORMATS[encoding].try_read(text) is None
     assert not FORMATS[encoding].is_valid(text)
     with pytest.raises(BytesConstraintError):
@@ -150,11 +177,26 @@ def test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first() -> No
     assert not fmt.is_valid(text)
     del text
     gc.collect()
-    # And a write of the octets, as the read.
+    # And a write of the octets, as the read: the upper bound's octets for the length, and one
+    # more for the maximum, each with its number of octets as its count.
+    octets = bytes(UPPER)
+    with pytest.raises(BytesConstraintError) as written:
+        fmt.write(octets)
+    assert (written.value.constraint, written.value.count, written.value.bound) == (
+        "LENGTH",
+        UPPER,
+        10,
+    )
+    assert not fmt.is_writable(octets)
+    del octets
     octets = bytes(UPPER + 1)
     with pytest.raises(BytesConstraintError) as written:
         fmt.write(octets)
-    assert (written.value.constraint, written.value.bound) == ("MAX_LENGTH", UPPER)
+    assert (written.value.constraint, written.value.count, written.value.bound) == (
+        "MAX_LENGTH",
+        UPPER + 1,
+        UPPER,
+    )
     assert not fmt.is_writable(octets)
 
 
@@ -164,14 +206,36 @@ def test_the_upper_bound_admits_128_mib_and_refuses_one_octet_more(encoding: Any
     text = zeros_text(encoding, UPPER)
     octets = fmt.read(text)
     assert _is_zeros(octets, UPPER)
-    del octets
     del text
+    gc.collect()
+    # The same octets written are the same text, compared in place, with no second copy of it.
+    written = fmt.write(octets)
+    del octets
+    gc.collect()
+    assert _is_zeros_text(written, encoding, UPPER)
+    del written
     gc.collect()
     text = zeros_text(encoding, UPPER + 1)
     with pytest.raises(BytesConstraintError) as caught:
         fmt.read(text)
-    assert (caught.value.constraint, caught.value.count) == ("MAX_LENGTH", UPPER + 1)
+    assert (caught.value.constraint, caught.value.count, caught.value.bound) == (
+        "MAX_LENGTH",
+        UPPER + 1,
+        UPPER,
+    )
     assert not fmt.is_valid(text)
+    del text
+    gc.collect()
+    octets = bytes(UPPER + 1)
+    with pytest.raises(BytesConstraintError) as refused:
+        fmt.write(octets)
+    assert (refused.value.constraint, refused.value.count, refused.value.bound) == (
+        "MAX_LENGTH",
+        UPPER + 1,
+        UPPER,
+    )
+    assert not fmt.is_writable(octets)
+    del octets
     # There is no way to say that there is no limit.
     with pytest.raises(ValueError, match="the upper bound"):
         BytesFormat(encoding=encoding, max_length=UPPER + 1)

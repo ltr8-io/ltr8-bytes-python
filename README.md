@@ -369,9 +369,9 @@ python scripts/measure.py            # the figures of What a read costs
 ```
 
 The tests include the conformance suite, and fail where it is not fetched. They also run the
-examples of this page, and read and refuse texts of 16 MiB and of 128 MiB. No test alone needs more
-than 0.6 GB, measured, so about 1 GB is enough. A run of every test together peaked at 3.3 GB on
-macOS, whose allocator keeps freed blocks.
+examples of this page, and read, write and refuse texts and octets of 16 MiB and of 128 MiB. No test
+alone needs more than 0.8 GB, measured, so about 1 GB is enough. A run of every test together peaked
+at 3.3 GB on macOS, whose allocator keeps freed blocks.
 
 ## Issues and contributions
 

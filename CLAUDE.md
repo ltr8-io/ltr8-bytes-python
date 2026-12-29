@@ -84,7 +84,7 @@ CI runs the job on Python 3.11.0, the oldest `pyproject.toml` admits, on `ubuntu
 `actions/setup-python` has no 3.11 before 3.11.15 for `ubuntu-26.04`, and on the newest released
 line, 3.15, on `ubuntu-26.04`. The job is named `Python 3.11`, as `main`'s protection asks. CPython
 3.11.0 to 3.11.4 has a fault in `re` that a pattern may meet. The tests make texts of 16 MiB and of
-128 MiB and one octet more. No test alone needs more than 0.6 GB, measured, so about 1 GB is enough.
+128 MiB and one octet more. No test alone needs more than 0.8 GB, measured, so about 1 GB is enough.
 A run of every test together peaked at 3.3 GB on macOS, whose allocator keeps freed blocks.
 
 - The tests run against `src/`, with nothing installed. `scripts/smoke.sh` takes the one wheel in
@@ -208,12 +208,15 @@ broken.
   that end it (`test_options.py::test_the_count_is_the_code_points_less_the_padding`).
   Where more than one option is broken the first of `MIN_LENGTH`, `MAX_LENGTH` and `LENGTH` is named
   (`test_options.py::test_each_option_judges_the_octets_and_names_the_first_it_breaks`).
-- **The default maximum is 16 MiB and the upper bound 128 MiB**, each read and refused one octet
-  beyond, in every encoding
-  (`test_limits.py::test_the_default_admits_16_mib_and_refuses_one_octet_more` and
+- **The default maximum is 16 MiB and the upper bound 128 MiB**, each read, written, and refused
+  one octet beyond with its bound and its count, in every encoding, as the hub's README lists the
+  sizes no case holds
+  (`test_limits.py::test_the_default_admits_16_mib_and_refuses_one_octet_more`,
+  `::test_a_write_is_held_to_the_default_and_refused_before_any_text_is_made` and
   `::test_the_upper_bound_admits_128_mib_and_refuses_one_octet_more`), and of octets
   (`::test_octets_are_held_to_the_default_as_a_text_is`). Beside a `length` alone the maximum is
-  the upper bound, judged before the length (ltr8-io/ltr8-bytes#58,
+  the upper bound, judged before the length, by a read and by a write of either size
+  (ltr8-io/ltr8-bytes#58,
   `::test_beside_a_length_the_maximum_is_the_upper_bound_and_judged_first`). A `length` needs no
   maximum, and a `min_length` beyond the default needs one of as much
   (`::test_an_exact_number_beyond_the_default_needs_no_maximum`,
