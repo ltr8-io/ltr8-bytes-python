@@ -29,10 +29,10 @@ What it gains:
 - A read takes octets as well as a `str`: `bytes`, a `bytearray` or a `memoryview` of bytes, read
   in place, its index counting octets. An octet beyond ASCII is outside every alphabet, and the
   options count the characters UTF-8 decodes the octets to, each maximal subpart one. The suite's
-  755 cases of `octets` are now run.
+  859 cases of `octets` are now run.
 - `allow_missing_padding`, of base64 and base64url (ltr8-io/ltr8-bytes#55): a last quantum short of
   its padding is read, `TQ` and `TQ=` as `TQ==`. A format of base32 or base16 is not made with it
-  set. The suite's 927 cases of it are run.
+  set. The suite's 985 cases of it are run.
 - `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, the methods a refusal of the caller's
   has, which answer the exception a refused read or write raises, and never a value. A read's
   `syntax` and `length` are handed the very object the read was given and its range. A write's

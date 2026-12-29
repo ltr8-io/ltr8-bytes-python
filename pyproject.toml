@@ -66,6 +66,11 @@ ignore = [
   "PLR2004", # the sizes of RFC 4648 are written as its sections write them: bits and quanta
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# The suite's reader, the same bytes in every Python port, is copied and never edited here: a
+# question of the contract takes many branches, and a judgement many arguments.
+"tests/hub/*.py" = ["PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917"]
+
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
@@ -77,5 +82,6 @@ warn_unreachable = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+# pytester runs the reader's test that a skip fails (tests/hub/test_reader.py).
+addopts = ["-ra", "--strict-markers", "--strict-config", "-p", "pytester"]
 xfail_strict = true

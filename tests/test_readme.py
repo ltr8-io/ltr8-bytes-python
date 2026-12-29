@@ -68,10 +68,12 @@ def test_names_every_public_name() -> None:
 def test_states_the_limits_and_the_conformance_counts() -> None:
     assert "16 MiB (16,777,216)" in PROSE
     assert "128 MiB (134,217,728)" in PROSE
-    assert "6,074 cases of 17 files" in PROSE
-    assert "It runs all 6,074 and skips none" in PROSE
-    assert "the 755 cases of `octets`, the 927 of `allow_missing_padding`" in PROSE
+    assert "6,790 cases of 18 files, written to version 3 of the case format" in PROSE
+    assert "It runs all 6,790 and skips none" in PROSE
+    assert "the 859 cases of `octets`, the 985 of `allow_missing_padding`" in PROSE
     assert "the 64 cases of a text that holds a lone surrogate" in PROSE
+    assert "the 564 that write a value, 508 of them under options and 252 refused" in PROSE
+    assert "the 940 that state a count among them" in PROSE
     # The figures are those the library holds.
     assert BytesFormat(max_length=134_217_728).max_length == 134_217_728
     assert "the text holds 16777218 octets, more than max_length 16777216" in PROSE
